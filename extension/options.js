@@ -2,7 +2,7 @@
   'use strict';
 
   const CONFIG_KEY = 'xhsTranscriptConfigV1';
-  const DEFAULT_BASE_URL = 'https://llm-4fdncsm9k3ajk6ev.cn-beijing.maas.aliyuncs.com/api/v1';
+  const DEFAULT_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1';
   const apiKeyInput = document.querySelector('#api-key');
   const baseUrlInput = document.querySelector('#base-url');
   const status = document.querySelector('#status');

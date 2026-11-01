@@ -16,7 +16,7 @@
 
 ## 安装
 
-1. 在本仓库的 **Releases** 页面下载 `xhs-transcript-extension-0.2.3.zip`。
+1. 在[Releases](https://github.com/kanshao2077/xhs-transcript/releases) 页面下载 `xhs-transcript-extension-0.2.3.zip`。
 2. 解压 ZIP，确认解压后的目录中直接包含 `manifest.json`。
 3. Chrome 打开 `chrome://extensions/`，开启「开发者模式」。
 4. 点击「加载已解压的扩展程序」，选择上述包含 `manifest.json` 的目录。
@@ -25,7 +25,7 @@
 
 ## 配置与使用
 
-1. 打开扩展设置页，填写你自己的 DashScope API Key，并核对服务地址与你的阿里云地域及业务空间匹配。
+1. 打开扩展设置页，填写你自己的 DashScope API Key，默认服务地址为北京地域的通用 DashScope 地址；如账号需要专用业务空间地址，请在本地自行修改。
 2. 保存配置。设置页仅做本地格式检查，不代表已验证云端 Key 权限，也不会提交示例转写。
 3. 登录小红书，打开视频详情页，点击「复制口播」。
 4. 完成后尝试自动复制；如果浏览器阻止写入剪贴板，再点击一次复制。
