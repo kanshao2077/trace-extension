@@ -100,8 +100,21 @@
       if (!selected) throw new Error('ACTIVE_VIDEO_NOT_BOUND_TO_CURRENT_NOTE');
     } else {
       const uniqueUrls = new Set(matching.map(candidate => candidate.url));
-      if (uniqueUrls.size > 1) throw new Error('AMBIGUOUS_CURRENT_NOTE_MEDIA');
-      selected = matching[0] || null;
+      if (uniqueUrls.size > 1) {
+        const activeDuration = knownDuration(activeVideo && activeVideo.duration);
+        if (!activeDuration) throw new Error('AMBIGUOUS_CURRENT_NOTE_MEDIA');
+        const aligned = matching.filter(candidate =>
+          knownDuration(candidate.durationSeconds) && Math.abs(candidate.durationSeconds - activeDuration) <= 1
+        );
+        if (!aligned.length) throw new Error('ACTIVE_VIDEO_DURATION_MISMATCH');
+        selected = aligned.slice().sort((a, b) => {
+          const aSize = Number.isFinite(a.sizeBytes) && a.sizeBytes > 0 ? a.sizeBytes : Infinity;
+          const bSize = Number.isFinite(b.sizeBytes) && b.sizeBytes > 0 ? b.sizeBytes : Infinity;
+          return aSize - bSize || a.url.localeCompare(b.url);
+        })[0];
+      } else {
+        selected = matching[0] || null;
+      }
     }
 
     if (!selected) throw new Error('CURRENT_NOTE_MEDIA_NOT_FOUND');

@@ -81,6 +81,22 @@ test('当前视频优先，旧视频和预加载候选不能压过当前笔记',
   assert.equal(result.durationSeconds, 42.4);
 });
 
+test('MSE blob 当前视频按时长选择同笔记的最小媒体变体', () => {
+  const result = selectCurrentNoteMedia({
+    pageUrl: page(NOTE_A),
+    candidates: [
+      { noteId: NOTE_B, url: 'https://cdn.example/stale.mp4', durationSeconds: 82.6, sizeBytes: 1 },
+      { noteId: NOTE_A, url: 'https://cdn.example/large.mp4', durationSeconds: 82.634, sizeBytes: 15_000_000 },
+      { noteId: NOTE_A, url: 'https://cdn.example/small.mp4', durationSeconds: 82.616, sizeBytes: 11_000_000 },
+      { noteId: NOTE_A, url: 'https://cdn.example/other.mp4', durationSeconds: 30, sizeBytes: 1 },
+    ],
+    activeVideo: { currentSrc: 'blob:https://www.xiaohongshu.com/current', duration: 82.663 },
+  });
+  assert.equal(result.url, 'https://cdn.example/small.mp4');
+  assert.equal(result.noteId, NOTE_A);
+  assert.equal(result.durationSeconds, 82.663);
+});
+
 test('图文页、跨笔记活动和多义候选均安全失败', () => {
   assert.throws(() => selectCurrentNoteMedia({ pageUrl: page(NOTE_A) }), /CURRENT_NOTE_MEDIA_NOT_FOUND/);
   assert.throws(() => selectCurrentNoteMedia({
