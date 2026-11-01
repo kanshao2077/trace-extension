@@ -78,6 +78,9 @@ test('按钮覆盖默认、识别、复制、失败和提交未知状态', () =>
   assert.equal(viewForTask({ status: 'submission_unknown', error: 'network timeout' }).disabled, true);
   assert.equal(viewForTask({ status: 'submission_unknown', error: 'API_KEY_NOT_CONFIGURED' }).label, '设置 Key 后重试');
   assert.equal(viewForTask({ status: 'submission_unknown', error: 'API_KEY_NOT_CONFIGURED' }).disabled, false);
+  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: "Failed to execute 'fetch': Illegal invocation" }).label, '提交失败 · 重试');
+  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: "Failed to execute 'fetch': Illegal invocation" }).disabled, false);
+  assert.equal(viewForTask({ status: 'submission_unknown', taskId: 'remote-task', error: 'Illegal invocation' }).disabled, true, '已有远端任务 ID 时禁止重复提交');
 });
 
 test('扩展重启可枚举已持久化的活动任务并排除完成结果', async () => {
@@ -142,6 +145,7 @@ test('后台并发消息共享任务队列，保存配置后刷新服务', async
   };
   let submitCalls = 0;
   let release;
+  let workerGlobal;
   const gate = new Promise(resolve => { release = resolve; });
   const json = value => ({ ok: true, text: async () => JSON.stringify(value) });
   const context = vm.createContext({
@@ -151,7 +155,8 @@ test('后台并发消息共享任务队列，保存配置后刷新服务', async
     URL,
     setTimeout: () => 1,
     clearTimeout() {},
-    fetch: async (url, options = {}) => {
+    fetch: async function (url, options = {}) {
+      if (this !== workerGlobal) throw new TypeError("Failed to execute 'fetch': Illegal invocation");
       if (options.method === 'POST') {
         submitCalls += 1;
         await gate;
@@ -163,6 +168,7 @@ test('后台并发消息共享任务队列，保存配置后刷新服务', async
       files.forEach(file => vm.runInContext(read(file), context, { filename: file }));
     },
   });
+  workerGlobal = vm.runInContext('globalThis', context);
   vm.runInContext(read('background.js'), context, { filename: 'background.js' });
   const handleMessage = vm.runInContext('handleMessage', context);
   const payload = {

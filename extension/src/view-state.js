@@ -5,6 +5,14 @@
 })(globalThis, function () {
   'use strict';
 
+  function canSafelyRetry(task) {
+    if (!task) return false;
+    if (task.status === 'failed') return true;
+    return task.status === 'submission_unknown' && !task.taskId && (
+      task.error === 'API_KEY_NOT_CONFIGURED' || /Illegal invocation/.test(task.error || '')
+    );
+  }
+
   function viewForTask(task, { copied = false } = {}) {
     if (!task) return { label: '复制口播', disabled: false, busy: false };
     const views = {
@@ -17,11 +25,15 @@
     if (task.status === 'completed') {
       return { label: copied ? '已复制 ✓' : '点击复制', disabled: false, busy: false };
     }
-    if (task.status === 'submission_unknown' && task.error === 'API_KEY_NOT_CONFIGURED') {
-      return { label: '设置 Key 后重试', disabled: false, busy: false };
+    if (task.status === 'submission_unknown' && canSafelyRetry(task)) {
+      return {
+        label: task.error === 'API_KEY_NOT_CONFIGURED' ? '设置 Key 后重试' : '提交失败 · 重试',
+        disabled: false,
+        busy: false,
+      };
     }
     return views[task.status] || { label: '复制口播', disabled: false, busy: false };
   }
 
-  return { viewForTask };
+  return { viewForTask, canSafelyRetry };
 });

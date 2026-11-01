@@ -116,10 +116,7 @@
       await copyCurrentResult();
       return;
     }
-    const safelyResettable = currentTask && (
-      currentTask.status === 'failed' ||
-      (currentTask.status === 'submission_unknown' && currentTask.error === 'API_KEY_NOT_CONFIGURED')
-    );
+    const safelyResettable = XhsViewState.canSafelyRetry(currentTask);
     if (safelyResettable) {
       await send({ type: 'XHS_RESET_TASK', noteId });
       if (noteId !== currentNoteId) return;

@@ -24,7 +24,7 @@ async function createService() {
     ? new XhsDashScope.DashScopeClient({
       apiKey: config.apiKey,
       baseUrl: config.baseUrl || DEFAULT_BASE_URL,
-      fetchImpl: fetch,
+      fetchImpl: globalThis.fetch.bind(globalThis),
     })
     : {
       async submit() { throw new Error('API_KEY_NOT_CONFIGURED'); },
