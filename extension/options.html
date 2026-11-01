@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>口播 · 设置</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="settings-shell">
+    <header class="settings-header">
+      <p class="eyebrow">XHS / TRANSCRIPT</p>
+      <h1>口播</h1>
+      <p>复制当前小红书视频的原始逐字稿。</p>
+    </header>
+
+    <section class="settings-section" aria-labelledby="connection-title">
+      <h2 id="connection-title">连接</h2>
+      <label for="api-key">API Key</label>
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+      <p class="hint">仅保存于当前浏览器的扩展存储。保存与检查不会联网，也不会提交示例音频。</p>
+
+      <details class="advanced">
+        <summary>服务地址</summary>
+        <label for="base-url">DashScope API v1</label>
+        <input id="base-url" type="url" spellcheck="false">
+      </details>
+
+      <div class="action-row">
+        <button id="save" class="primary-button" type="button">保存并检查</button>
+        <span id="status" class="status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="settings-section" aria-labelledby="data-title">
+      <h2 id="data-title">本地数据</h2>
+      <p>保留最近 20 条成功逐字稿，不保存原始音视频。清理后，已缓存视频再次使用时会重新转写并产生费用。</p>
+      <button id="clear" class="text-button" type="button">清理已完成的缓存</button>
+    </section>
+
+    <footer class="settings-footer">
+      仅支持小红书网页版。识别结果不做总结或改写，ASR 按实际用量计费。
+    </footer>
+  </main>
+  <script src="src/dashscope.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

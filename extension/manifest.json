@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "小红书口播提取器",
+  "version": "0.2.3",
+  "description": "在当前小红书视频页提取口播并复制 Markdown 逐字稿。",
+  "permissions": ["storage", "alarms", "tabs"],
+  "host_permissions": [
+    "https://www.xiaohongshu.com/*",
+    "https://*.xhscdn.com/*",
+    "https://*.aliyuncs.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "口播 · 本地用量",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.xiaohongshu.com/explore/*", "https://www.xiaohongshu.com/discovery/item/*"],
+      "js": ["src/xhs.js", "src/view-state.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/xhs.js", "page-world.js"],
+      "matches": ["https://www.xiaohongshu.com/*"]
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

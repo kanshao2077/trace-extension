@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>口播 · 本地用量</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup-shell">
+    <header class="popup-header">
+      <h1>口播</h1>
+      <span>本地记录</span>
+    </header>
+
+    <section class="cost-section" aria-labelledby="cost-label">
+      <p class="section-label" id="cost-label">估算费用</p>
+      <p class="cost-number numbers" id="cost">¥—</p>
+      <p class="cost-note">仅统计当前保留的成功记录，不是阿里云实时账单。</p>
+    </section>
+
+    <section class="metrics" aria-label="本地识别统计">
+      <div class="metric">
+        <span class="section-label">已完成</span>
+        <strong class="numbers" id="completed">—</strong>
+      </div>
+      <div class="metric">
+        <span class="section-label">识别时长</span>
+        <strong class="numbers" id="duration">—</strong>
+      </div>
+    </section>
+
+    <section class="recent-section" id="recent-section" aria-labelledby="recent-label" hidden>
+      <div class="recent-heading">
+        <p class="section-label" id="recent-label">最近逐字稿</p>
+        <span class="section-label numbers" id="recent-count"></span>
+      </div>
+      <ol class="recent-list" id="recent-list"></ol>
+    </section>
+
+    <p class="task-note" id="task-note" role="status" hidden></p>
+    <p class="action-note" id="action-note" role="status" hidden></p>
+
+    <footer class="popup-footer">
+      <button id="settings" class="settings-button" type="button">设置与连接 <span aria-hidden="true">↗</span></button>
+      <div class="footer-line">
+        <p>按 ¥0.00008/秒估算 · 最多保留 <span id="retained">20</span> 条</p>
+        <a href="https://billing.console.aliyun.com/" target="_blank" rel="noreferrer">阿里云账单 ↗</a>
+      </div>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
