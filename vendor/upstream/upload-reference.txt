@@ -1,0 +1,51 @@
+async function uploadBlobToDashScopeFiles(config, blob, payload) {
+  setStatus('正在上传到 DashScope 文件存储...');
+  const uploadBlob = blob;
+  const extension = uploadBlob.type.includes('audio') ? 'm4a' : 'mp4';
+  const filename = `${payload.platform || 'video'}-${Date.now()}.${extension}`;
+  const form = new FormData();
+  form.append('files', uploadBlob, filename);
+  form.append('purpose', 'file-extract');
+  form.append('descriptions', 'video transcript clipper upload');
+
+  addLog('dashscope.file.upload.request', {
+    url: 'https://dashscope.aliyuncs.com/api/v1/files',
+    filename,
+    blobType: uploadBlob.type,
+    blobSize: uploadBlob.size,
+    originalBlobType: blob.type,
+    originalBlobSize: blob.size,
+    purpose: 'file-extract',
+  });
+
+  const response = await fetch('https://dashscope.aliyuncs.com/api/v1/files', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+    },
+    body: form,
+  });
+  const text = await response.text();
+  addLog('dashscope.file.upload.response', {
+    ok: response.ok,
+    status: response.status,
+    text: truncateText(text),
+  });
+
+  if (!response.ok) throw new Error(`DashScope 文件上传失败：${response.status} ${text.slice(0, 300)}`);
+  const data = JSON.parse(text);
+  const uploaded = pickDashScopeUploadedFile(data);
+  let fileUrl = uploaded.url;
+
+  if (!fileUrl && uploaded.fileId) {
+    fileUrl = await getDashScopeFileUrl(config, uploaded.fileId);
+  }
+
+  addLog('dashscope.file.upload.selected', {
+    fileId: uploaded.fileId,
+    fileUrl,
+    raw: uploaded.raw,
+  });
+
+  if (!fileUrl) throw new Error('DashScope 文件上传成功，但没有返回可用于转写的 URL');
+  return fileUrl;

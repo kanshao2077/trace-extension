@@ -1,0 +1,20 @@
+// Offline characterization: passing tests confirm upstream defects, not product readiness.
+const {readFileSync}=require('node:fs');
+const {runInNewContext}=require('node:vm');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const source=readFileSync(path.join(__dirname,'../vendor/upstream/extractors.js'),'utf8');
+const stale='https://sns-video.xhscdn.com/stream/previous.mp4';
+const current='https://sns-video.xhscdn.com/stream/current.mp4';
+const context={URL,location:{href:'https://www.xiaohongshu.com/explore/current'},performance:{getEntriesByType:()=>[{name:stale},{name:current}]},document:{documentElement:{innerHTML:''},querySelectorAll:s=>s==='video'?[{duration:42,currentSrc:current}]:[]}};
+const result=runInNewContext(source+';extractXhsVideoUrl()',{...context});
+assert.equal(result.videoUrl,stale);
+console.log('PASS: reproduced stale/preloaded URL selection despite current video');
+context.location.href='https://www.xiaohongshu.com/explore/image-note';
+context.document.querySelectorAll=()=>[];
+assert.equal(runInNewContext(source+';extractXhsVideoUrl()',{...context}).videoUrl,stale);
+console.log('PASS: reproduced image note receiving stale video URL');
+const markdown=readFileSync(path.join(__dirname,'../vendor/upstream/markdown.js'),'utf8');
+const output=runInNewContext(markdown+';buildTranscriptMarkdown({title:"test",platform:"xhs",videoUrl:"https://cdn.example/private.mp4",content:"speech"})');
+assert.ok(output.includes('https://cdn.example/private.mp4'));
+console.log('PASS: reproduced temporary CDN URL in Markdown');

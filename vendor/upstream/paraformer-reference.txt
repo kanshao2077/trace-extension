@@ -1,0 +1,81 @@
+}
+
+async function submitDashScopeTranscription(config, fileUrl) {
+  const requestBody = {
+    model: config.model || 'paraformer-v2',
+    input: { file_urls: [fileUrl] },
+    parameters: { language_hints: ['zh'] },
+  };
+  addLog('dashscope.submit.request', {
+    url: 'https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription',
+    body: requestBody,
+  });
+
+  const submitResponse = await fetch('https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.apiKey}`,
+      'X-DashScope-Async': 'enable',
+    },
+    body: JSON.stringify(requestBody),
+  });
+  const submitText = await submitResponse.text();
+  addLog('dashscope.submit.response', {
+    ok: submitResponse.ok,
+    status: submitResponse.status,
+    text: truncateText(submitText),
+  });
+  if (!submitResponse.ok) throw new Error(`DashScope 提交失败：${submitResponse.status} ${submitText.slice(0, 200)}`);
+
+  const submitData = JSON.parse(submitText);
+  const taskId = submitData.output?.task_id;
+  if (!taskId) throw new Error('DashScope 未返回 task_id');
+  addLog('dashscope.task.created', { taskId });
+
+  for (let i = 0; i < 80; i++) {
+    await sleep(3000);
+    setStatus(`DashScope 转写中... ${i + 1}`);
+    const pollResponse = await fetch(`https://dashscope.aliyuncs.com/api/v1/tasks/${taskId}`, {
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+    });
+    const pollText = await pollResponse.text();
+    addLog('dashscope.task.poll', {
+      index: i + 1,
+      ok: pollResponse.ok,
+      status: pollResponse.status,
+      text: truncateText(pollText),
+    });
+    if (!pollResponse.ok) throw new Error(`DashScope 查询失败：${pollResponse.status} ${pollText.slice(0, 200)}`);
+
+    const pollData = JSON.parse(pollText);
+    const status = pollData.output?.task_status;
+    if (status === 'FAILED') {
+      throw new Error(pollData.output?.message || 'DashScope 转写失败');
+    }
+    if (status !== 'SUCCEEDED') continue;
+
+    const result = pollData.output?.results?.[0];
+    const transcriptionUrl = result?.transcription_url;
+    if (!transcriptionUrl) throw new Error('DashScope 未返回 transcription_url');
+    addLog('dashscope.result.url', { transcriptionUrl });
+
+    const transcriptionResponse = await fetch(transcriptionUrl);
+    const transcriptionText = await transcriptionResponse.text();
+    addLog('dashscope.result.download', {
+      ok: transcriptionResponse.ok,
+      status: transcriptionResponse.status,
+      text: truncateText(transcriptionText),
+    });
+    if (!transcriptionResponse.ok) throw new Error(`下载转写结果失败：${transcriptionResponse.status}`);
+
+    const transcriptionData = JSON.parse(transcriptionText);
+    const sentences = transcriptionData.transcripts || transcriptionData.transcript || [];
+    if (Array.isArray(sentences) && sentences.length > 0) {
+      return sentences.map(sentence => sentence.text || '').join('');
+    }
+    if (transcriptionData.text) return transcriptionData.text;
+    return extractContentFromResponse(transcriptionData) || JSON.stringify(transcriptionData).slice(0, 5000);
+  }
+
+  throw new Error('DashScope 转写超时');
