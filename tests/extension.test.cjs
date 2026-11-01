@@ -17,6 +17,8 @@ test('扩展目录包含全部声明资源且不依赖目录外文件', () => {
     ...manifest.content_scripts[0].css,
     ...manifest.web_accessible_resources[0].resources,
     manifest.options_ui.page,
+    manifest.action.default_popup,
+    'options.css', 'options.js', 'popup.css', 'popup.js', 'src/dashscope.js',
   ];
   resources.forEach(file => {
     assert.ok(!file.startsWith('..'), file);
@@ -47,6 +49,17 @@ test('设置页免费检查没有 fetch、提交转写或示例音频', () => {
   assert.ok(source.includes('未进行联网验证'));
 });
 
+test('弹层只读本地统计，提供设置与账单入口', () => {
+  const source = read('popup.js');
+  const html = read('popup.html');
+  assert.ok(source.includes("type: 'XHS_GET_STATS'"));
+  assert.ok(source.includes('chrome.runtime.openOptionsPage()'));
+  assert.ok(!source.includes('fetch('));
+  assert.ok(!source.includes('XHS_START'));
+  assert.ok(html.includes('https://billing.console.aliyun.com/'));
+  assert.ok(html.includes('不是阿里云实时账单'));
+});
+
 test('按钮覆盖默认、识别、复制、失败和提交未知状态', () => {
   assert.equal(viewForTask(null).label, '复制口播');
   assert.equal(viewForTask({ status: 'submitted' }).label, '正在识别…');
@@ -73,6 +86,29 @@ test('扩展重启可枚举已持久化的活动任务并排除完成结果', as
   });
   const service = new TaskService({ storage, client: {} });
   assert.deepEqual(await service.activeNoteIds(), ['a', 'b']);
+});
+
+test('本地统计只汇总成功时长并单独标记活动与待确认任务', async () => {
+  const storage = new MemoryStorage({
+    [STORAGE_KEY]: {
+      tasks: {
+        a: { noteId: 'a', status: 'completed', metadata: { durationSeconds: 18.934 } },
+        b: { noteId: 'b', status: 'completed', metadata: { durationSeconds: 61.066 } },
+        c: { noteId: 'c', status: 'completed', metadata: {} },
+        d: { noteId: 'd', taskId: 'task-d', status: 'processing' },
+        e: { noteId: 'e', status: 'submission_unknown' },
+      },
+      completedOrder: ['a', 'b', 'c'],
+    },
+  });
+  const service = new TaskService({ storage, client: {} });
+  assert.deepEqual(await service.getStats(), {
+    completedCount: 3,
+    activeCount: 1,
+    attentionCount: 1,
+    durationSeconds: 80,
+    retainedLimit: 20,
+  });
 });
 
 test('后台并发消息共享任务队列，保存配置后刷新服务', async () => {

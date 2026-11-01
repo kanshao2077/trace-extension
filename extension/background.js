@@ -112,6 +112,9 @@ async function handleMessage(message, sender) {
     return { task: publicTask(task) };
   }
   const service = await getService();
+  if (message.type === 'XHS_GET_STATS') {
+    return { stats: await service.getStats() };
+  }
   if (message.type === 'XHS_GET_TASK') {
     if (sender.tab && sender.tab.id) taskTabs.set(message.noteId, sender.tab.id);
     return { task: publicTask(await service.get(message.noteId)) };

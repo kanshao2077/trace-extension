@@ -81,6 +81,23 @@
         .map(task => task.noteId);
     }
 
+    async getStats() {
+      const state = await this._read();
+      const tasks = Object.values(state.tasks);
+      const completed = tasks.filter(task => task.status === 'completed');
+      const durationSeconds = completed.reduce((total, task) => {
+        const duration = task.metadata && task.metadata.durationSeconds;
+        return Number.isFinite(duration) && duration > 0 ? total + duration : total;
+      }, 0);
+      return {
+        completedCount: completed.length,
+        activeCount: tasks.filter(task => task.taskId && ['submitted', 'processing'].includes(task.status)).length,
+        attentionCount: tasks.filter(task => task.status === 'submission_unknown').length,
+        durationSeconds,
+        retainedLimit: MAX_COMPLETED,
+      };
+    }
+
     start(request) {
       const noteId = request && request.noteId;
       if (!noteId) throw new Error('NOTE_ID_MISSING');

@@ -197,5 +197,5 @@ test('页面按钮、SPA 隔离、迟到响应与剪贴板回退均无真实 ASR
   location.href = 'https://www.xiaohongshu.com/explore';
   syncPage();
   assert.equal(button.parentElement, null, '离开详情页移除入口');
-  assert.ok(!read('manifest.json').includes('default_popup'), '任务不依赖 Popup');
+  assert.equal(JSON.parse(read('manifest.json')).background.service_worker, 'background.js', '任务保留在独立后台');
 });
