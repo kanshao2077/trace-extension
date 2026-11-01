@@ -73,6 +73,8 @@
       ], { duration: 180, easing: 'ease-out' });
     }
     button.disabled = view.disabled;
+    button.title = view.detail || '';
+    button.setAttribute('aria-label', view.detail ? `${view.label}。${view.detail}` : view.label);
     button.setAttribute('aria-busy', String(view.busy));
     if (currentTask && currentTask.status === 'completed' && allowAutoCopy &&
         autoCopiedTask !== `${currentTask.noteId}:${currentTask.updatedAt}`) {

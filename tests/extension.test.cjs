@@ -61,9 +61,13 @@ test('弹层只读本地统计，提供设置与账单入口', () => {
   const source = read('popup.js');
   const html = read('popup.html');
   assert.ok(source.includes("type: 'XHS_GET_STATS'"));
+  assert.ok(source.includes("type: 'XHS_GET_RECENT'"));
   assert.ok(source.includes('chrome.runtime.openOptionsPage()'));
+  assert.ok(source.includes('new Blob([task.markdown]'));
+  assert.ok(!source.includes('innerHTML'));
   assert.ok(!source.includes('fetch('));
   assert.ok(!source.includes('XHS_START'));
+  assert.ok(html.includes('id="recent-list"'));
   assert.ok(html.includes('https://billing.console.aliyun.com/'));
   assert.ok(html.includes('不是阿里云实时账单'));
 });
@@ -81,6 +85,12 @@ test('按钮覆盖默认、识别、复制、失败和提交未知状态', () =>
   assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: "Failed to execute 'fetch': Illegal invocation" }).label, '提交失败 · 重试');
   assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: "Failed to execute 'fetch': Illegal invocation" }).disabled, false);
   assert.equal(viewForTask({ status: 'submission_unknown', taskId: 'remote-task', error: 'Illegal invocation' }).disabled, true, '已有远端任务 ID 时禁止重复提交');
+  assert.match(viewForTask({ status: 'submission_unknown', error: 'network timeout' }).detail, /避免重复扣费/);
+  assert.equal(viewForTask({ status: 'failed', error: 'MEDIA_EXTRACTION_TIMEOUT' }).label, '视频读取失败 · 重试');
+  assert.match(viewForTask({ status: 'failed', error: 'MEDIA_EXTRACTION_TIMEOUT' }).detail, /等待视频加载完成/);
+  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: 'DASHSCOPE_SUBMIT_HTTP_401: denied' }).label, 'Key 被拒绝 · 重试');
+  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: 'DASHSCOPE_SUBMIT_HTTP_401: denied' }).disabled, false);
+  assert.match(viewForTask({ status: 'submission_unknown', taskId: null, error: 'DASHSCOPE_SUBMIT_HTTP_404: missing' }).detail, /服务地址/);
 });
 
 test('扩展重启可枚举已持久化的活动任务并排除完成结果', async () => {
@@ -120,6 +130,33 @@ test('本地统计只汇总成功时长并单独标记活动与待确认任务',
     durationSeconds: 80,
     retainedLimit: 20,
   });
+});
+
+test('最近记录按完成顺序返回可复制稿件且不包含任务或媒体字段', async () => {
+  const storage = new MemoryStorage({
+    [STORAGE_KEY]: {
+      tasks: {
+        a: {
+          noteId: 'a', taskId: 'secret-task', status: 'completed', media: { url: 'secret-media' },
+          metadata: { title: '第一条', author: '作者', durationSeconds: 18.934 },
+          result: { markdown: '# 第一条', savedAt: 100 },
+        },
+        b: { noteId: 'b', status: 'failed' },
+        c: {
+          noteId: 'c', status: 'completed', metadata: { title: '第二条' },
+          result: { markdown: '# 第二条', savedAt: 200 },
+        },
+      },
+      completedOrder: ['c', 'missing', 'b', 'a'],
+    },
+  });
+  const service = new TaskService({ storage, client: {} });
+  const recent = await service.getRecent();
+  assert.deepEqual(recent.map(task => task.noteId), ['c', 'a']);
+  assert.equal(recent[1].markdown, '# 第一条');
+  assert.equal(recent[1].durationSeconds, 18.934);
+  assert.ok(!('taskId' in recent[1]));
+  assert.ok(!('media' in recent[1]));
 });
 
 test('后台并发消息共享任务队列，保存配置后刷新服务', async () => {

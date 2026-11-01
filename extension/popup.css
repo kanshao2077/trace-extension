@@ -101,6 +101,103 @@ h1 {
   line-height: 1.4;
 }
 
+.recent-section { padding-top: 20px; }
+
+.recent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+}
+
+.recent-list {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  list-style: none;
+}
+
+.recent-row { border-top: 1px solid var(--border); }
+
+.recent-disclosure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-title {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-duration {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.recent-marker {
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1;
+  text-align: center;
+  transition: transform 140ms ease;
+}
+
+.recent-row.open .recent-marker { transform: rotate(45deg); }
+
+.recent-detail { padding: 0 0 14px; }
+
+.recent-byline {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.recent-actions { display: flex; gap: 18px; }
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 11px/1.6 inherit;
+  cursor: pointer;
+}
+
+.text-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.recent-disclosure:focus-visible, .text-button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+.action-note {
+  margin: 0;
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .task-note {
   margin: 0;
   padding: 12px 0 0;

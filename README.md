@@ -24,6 +24,8 @@
 - 页面桥接只接触笔记状态和 DOM 视频，不读取 API Key。
 - 单栏极简设置页与统计弹层；近白底、细分隔线、无卡片嵌套和渐变。
 - 弹层显示完成条数、成功识别时长和本地估算费用，可跳转设置及阿里云账单；估算最多覆盖保留的 20 条记录，不是实时完整账单。
+- 最近 20 条成功逐字稿以可展开列表呈现，可直接复制或导出 Markdown，不重新提交识别。
+- 页面按钮按 Key、媒体、网络和服务拒绝等原因显示具体提示；仅明确未创建任务或服务明确拒绝时允许安全重试。
 - 优先使用 Clipboard API，失败后回退到 `execCommand`；只有真实成功才显示“已复制”。
 - 保留最近 20 条成功逐字稿，不保存原始音视频；清理缓存前明确提示再次使用会收费。
 
@@ -46,13 +48,13 @@
 ## 本地检查
 
 ```bash
-node --test tests/core.test.cjs tests/extension.test.cjs tests/content-integration.test.cjs
+node --test tests/core.test.cjs tests/extension.test.cjs tests/content-integration.test.cjs tests/popup.test.cjs
 node tests/upstream-audit.cjs
 for file in extension/*.js extension/src/*.js scripts/*.cjs tests/*.cjs; do node --check "$file" || exit 1; done
 git diff --check
 ```
 
-当前结果：28 项测试通过，3 项上游缺陷复现通过，语法和 diff 检查通过。离线测试全部使用 Mock，不联网、不收费。
+当前结果：30 项测试通过，3 项上游缺陷复现通过，语法和 diff 检查通过。离线测试全部使用 Mock，不联网、不收费。
 
 `node scripts/check-local-config.cjs` 只检查本地 Key 是否存在。`scripts/run-real-poc.cjs` 属于 M1 授权验证脚本，本轮没有运行；不要删除 PoC 任务记录后盲目重跑。
 

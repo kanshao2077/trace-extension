@@ -98,6 +98,22 @@
       };
     }
 
+    async getRecent() {
+      const state = await this._read();
+      return (state.completedOrder || []).slice(0, MAX_COMPLETED).map(noteId => {
+        const task = state.tasks[noteId];
+        if (!task || task.status !== 'completed' || !task.result || !task.result.markdown) return null;
+        return {
+          noteId: task.noteId,
+          title: task.metadata && task.metadata.title || '未命名口播',
+          author: task.metadata && task.metadata.author || '',
+          durationSeconds: task.metadata && task.metadata.durationSeconds || null,
+          savedAt: task.result.savedAt || task.updatedAt,
+          markdown: task.result.markdown,
+        };
+      }).filter(Boolean);
+    }
+
     start(request) {
       const noteId = request && request.noteId;
       if (!noteId) throw new Error('NOTE_ID_MISSING');
