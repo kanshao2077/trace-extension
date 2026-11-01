@@ -33,6 +33,55 @@
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
+  function normalizeXhsMediaUrl(value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'http:' && /(^|\.)xhscdn\.com$/i.test(url.hostname)) url.protocol = 'https:';
+      return url.href;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function extractCurrentNoteFromState({ pageUrl, state, activeVideo = null }) {
+    const noteId = parseXhsNoteId(pageUrl);
+    if (!noteId) throw new Error('NOTE_ID_MISSING');
+    const note = state && state.note && state.note.noteDetailMap &&
+      state.note.noteDetailMap[noteId] && state.note.noteDetailMap[noteId].note;
+    if (!note) throw new Error('CURRENT_NOTE_NOT_IN_STATE');
+    if (note.type !== 'video') throw new Error('CURRENT_NOTE_NOT_VIDEO');
+
+    let mediaData = note.video && note.video.media;
+    if (!mediaData && note.video && typeof note.video.mediaV2 === 'string') {
+      try {
+        mediaData = JSON.parse(note.video.mediaV2);
+      } catch (error) {
+        throw new Error('CURRENT_NOTE_MEDIA_JSON_INVALID');
+      }
+    }
+    const streamGroups = mediaData && mediaData.stream || {};
+    const candidates = Object.values(streamGroups).flatMap(group => Array.isArray(group) ? group : [])
+      .map(stream => ({
+        noteId,
+        url: normalizeXhsMediaUrl(stream.masterUrl || stream.master_url),
+        durationSeconds: Number.isFinite(stream.duration) ? stream.duration / 1000 :
+          knownDuration(mediaData.video && mediaData.video.duration),
+        sizeBytes: Number.isFinite(stream.size) ? stream.size : null,
+        contentType: stream.format === 'mp4' ? 'video/mp4' : '',
+      }))
+      .filter(candidate => validMediaUrl(candidate.url));
+    const media = selectCurrentNoteMedia({ pageUrl, candidates, activeVideo });
+    return {
+      media,
+      metadata: {
+        title: String(note.title || '').trim(),
+        author: String(note.user && (note.user.nickname || note.user.nickName) || '').trim(),
+        sourceUrl: pageUrl,
+        durationSeconds: media.durationSeconds,
+      },
+    };
+  }
+
   function selectCurrentNoteMedia({ pageUrl, candidates = [], activeVideo = null }) {
     const noteId = parseXhsNoteId(pageUrl);
     if (!noteId) throw new Error('NOTE_ID_MISSING');
@@ -104,6 +153,7 @@
   return {
     LIMITS,
     parseXhsNoteId,
+    extractCurrentNoteFromState,
     selectCurrentNoteMedia,
     validateMediaForSubmission,
     probeMedia,

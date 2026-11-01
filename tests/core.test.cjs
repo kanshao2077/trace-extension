@@ -43,7 +43,33 @@ test('只接受小红书详情页中的当前笔记 ID', () => {
   assert.equal(parseXhsNoteId(`https://example.com/explore/${NOTE_A}`), '');
 });
 
-test('当前视频优先，旧笔记和预加载候选不能压过当前笔记', () => {
+test('真实结构 fixture 只读取当前 noteDetailMap 并解析 mediaV2', () => {
+  const { extractCurrentNoteFromState } = require('../src/xhs.js');
+  const state = { note: { noteDetailMap: {
+    [NOTE_A]: { note: {
+      type: 'video', title: '真实结构样本', user: { nickname: '作者' },
+      video: { mediaV2: JSON.stringify({
+        video: { duration: 19 },
+        stream: { EF4: [{
+          master_url: `http://sns-video-v2.xhscdn.com/stream/${NOTE_A}.mp4?sign=fixture`,
+          duration: 18934, size: 3081193, format: 'mp4',
+        }] },
+      }) },
+    } },
+    [NOTE_B]: { note: { type: 'video', title: '旧视频' } },
+  } } };
+  const result = extractCurrentNoteFromState({ pageUrl: page(NOTE_A), state });
+  assert.equal(result.media.noteId, NOTE_A);
+  assert.match(result.media.url, /^https:\/\//);
+  assert.equal(result.media.durationSeconds, 18.934);
+  assert.equal(result.media.sizeBytes, 3081193);
+  assert.equal(result.metadata.title, '真实结构样本');
+  assert.equal(validateMediaForSubmission(result.media), true);
+  state.note.noteDetailMap[NOTE_A].note.type = 'normal';
+  assert.throws(() => extractCurrentNoteFromState({ pageUrl: page(NOTE_A), state }), /NOT_VIDEO/);
+});
+
+test('当前视频优先，旧视频和预加载候选不能压过当前笔记', () => {
   const current = { noteId: NOTE_A, url: 'https://cdn.example/current.mp4' };
   const result = selectCurrentNoteMedia({
     pageUrl: page(NOTE_A),
