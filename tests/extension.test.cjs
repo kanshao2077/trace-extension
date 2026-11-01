@@ -18,11 +18,19 @@ test('扩展目录包含全部声明资源且不依赖目录外文件', () => {
     ...manifest.web_accessible_resources[0].resources,
     manifest.options_ui.page,
     manifest.action.default_popup,
+    ...Object.values(manifest.icons),
+    ...Object.values(manifest.action.default_icon),
+    'icons/icon.svg',
     'options.css', 'options.js', 'popup.css', 'popup.js', 'src/dashscope.js',
   ];
   resources.forEach(file => {
     assert.ok(!file.startsWith('..'), file);
     assert.equal(existsSync(path.join(root, file)), true, file);
+  });
+  [16, 32, 48, 128].forEach(size => {
+    const png = readFileSync(path.join(root, `icons/icon${size}.png`));
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
   });
 });
 
