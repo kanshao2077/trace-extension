@@ -74,6 +74,13 @@
       return state.tasks[noteId] || null;
     }
 
+    async activeNoteIds() {
+      const state = await this._read();
+      return Object.values(state.tasks)
+        .filter(task => task.taskId && ['submitted', 'processing'].includes(task.status))
+        .map(task => task.noteId);
+    }
+
     start(request) {
       const noteId = request && request.noteId;
       if (!noteId) throw new Error('NOTE_ID_MISSING');

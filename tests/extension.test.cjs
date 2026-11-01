@@ -1,0 +1,140 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync, existsSync } = require('node:fs');
+const path = require('node:path');
+const { viewForTask } = require('../extension/src/view-state.js');
+const { TaskService, MemoryStorage, STORAGE_KEY } = require('../extension/src/tasks.js');
+
+const root = path.join(__dirname, '../extension');
+const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+const read = file => readFileSync(path.join(root, file), 'utf8');
+
+test('扩展目录包含全部声明资源且不依赖目录外文件', () => {
+  assert.equal(manifest.manifest_version, 3);
+  const resources = [
+    manifest.background.service_worker,
+    ...manifest.content_scripts[0].js,
+    ...manifest.content_scripts[0].css,
+    ...manifest.web_accessible_resources[0].resources,
+    manifest.options_ui.page,
+  ];
+  resources.forEach(file => {
+    assert.ok(!file.startsWith('..'), file);
+    assert.equal(existsSync(path.join(root, file)), true, file);
+  });
+});
+
+test('扩展权限仅限本地任务、定时恢复、标签页和所需域名', () => {
+  assert.deepEqual(manifest.permissions.sort(), ['alarms', 'storage', 'tabs']);
+  assert.ok(manifest.host_permissions.includes('https://*.aliyuncs.com/*'));
+  assert.ok(manifest.host_permissions.includes('https://*.xhscdn.com/*'));
+  assert.ok(!JSON.stringify(manifest).includes('unsafe_eval'));
+});
+
+test('页面桥接不接触 API Key，只按当前笔记 ID 提取', () => {
+  const source = read('page-world.js');
+  const extractor = read('src/xhs.js');
+  assert.ok(!source.includes('apiKey'));
+  assert.ok(source.includes('message.noteId !== noteId'));
+  assert.ok(source.includes('window.__INITIAL_STATE__'));
+  assert.ok(extractor.includes('noteDetailMap'));
+});
+
+test('设置页免费检查没有 fetch、提交转写或示例音频', () => {
+  const source = read('options.js');
+  assert.ok(!source.includes('fetch('));
+  assert.ok(!source.includes('.submit('));
+  assert.ok(source.includes('未进行联网验证'));
+});
+
+test('按钮覆盖默认、识别、复制、失败和提交未知状态', () => {
+  assert.equal(viewForTask(null).label, '复制口播');
+  assert.equal(viewForTask({ status: 'submitted' }).label, '正在识别…');
+  assert.equal(viewForTask({ status: 'completed' }, { copied: true }).label, '已复制 ✓');
+  assert.equal(viewForTask({ status: 'completed' }, { copied: false }).label, '点击复制');
+  assert.equal(viewForTask({ status: 'failed' }).label, '提取失败 · 重试');
+  assert.equal(viewForTask({ status: 'submission_unknown' }).disabled, true);
+});
+
+test('扩展重启可枚举已持久化的活动任务并排除完成结果', async () => {
+  const storage = new MemoryStorage({
+    [STORAGE_KEY]: {
+      tasks: {
+        a: { noteId: 'a', taskId: 'task-a', status: 'submitted' },
+        b: { noteId: 'b', taskId: 'task-b', status: 'processing' },
+        c: { noteId: 'c', taskId: 'task-c', status: 'completed' },
+        d: { noteId: 'd', taskId: null, status: 'submission_unknown' },
+      },
+      completedOrder: ['c'],
+    },
+  });
+  const service = new TaskService({ storage, client: {} });
+  assert.deepEqual(await service.activeNoteIds(), ['a', 'b']);
+});
+
+test('后台并发消息共享任务队列，保存配置后刷新服务', async () => {
+  const vm = require('node:vm');
+  const noteId = 'a'.repeat(24);
+  const sourceUrl = `https://www.xiaohongshu.com/explore/${noteId}`;
+  const stored = {
+    xhsTranscriptConfigV1: { apiKey: 'sk-offline-test', baseUrl: 'https://dashscope.aliyuncs.com/api/v1' },
+  };
+  const listener = () => ({ addListener() {} });
+  const chrome = {
+    storage: { local: {
+      async get(key) {
+        await new Promise(resolve => setImmediate(resolve));
+        return { [key]: structuredClone(stored[key]) };
+      },
+      async set(values) { Object.assign(stored, structuredClone(values)); },
+    } },
+    alarms: { create() {}, clear() {}, onAlarm: listener() },
+    tabs: { async sendMessage() {} },
+    runtime: { onMessage: listener(), onInstalled: listener(), onStartup: listener() },
+    action: { onClicked: listener() },
+  };
+  let submitCalls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const json = value => ({ ok: true, text: async () => JSON.stringify(value) });
+  const context = vm.createContext({
+    chrome,
+    console,
+    structuredClone,
+    URL,
+    setTimeout: () => 1,
+    clearTimeout() {},
+    fetch: async (url, options = {}) => {
+      if (options.method === 'POST') {
+        submitCalls += 1;
+        await gate;
+        return json({ output: { task_id: 'task-shared' } });
+      }
+      return json({ output: { task_status: 'PENDING' } });
+    },
+    importScripts(...files) {
+      files.forEach(file => vm.runInContext(read(file), context, { filename: file }));
+    },
+  });
+  vm.runInContext(read('background.js'), context, { filename: 'background.js' });
+  const handleMessage = vm.runInContext('handleMessage', context);
+  const payload = {
+    noteId,
+    media: {
+      noteId, sourceUrl, url: `https://sns-video.xhscdn.com/${noteId}.mp4`,
+      durationSeconds: 20, contentType: 'video/mp4', sizeBytes: 1024,
+    },
+    metadata: { title: '离线测试', author: '作者', sourceUrl, durationSeconds: 20 },
+  };
+  const starts = [
+    handleMessage({ type: 'XHS_START', payload }, {}),
+    handleMessage({ type: 'XHS_START', payload }, {}),
+  ];
+  release();
+  await Promise.all(starts);
+  assert.equal(submitCalls, 1);
+  const updated = await handleMessage({ type: 'XHS_CONFIG_UPDATED' }, {});
+  assert.equal(updated.updated, true);
+  assert.equal(vm.runInContext('servicePromise === null', context), true);
+  assert.ok(read('options.js').includes("type: 'XHS_CONFIG_UPDATED'"));
+});

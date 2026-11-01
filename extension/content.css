@@ -1,0 +1,31 @@
+.xhs-transcript-button {
+  appearance: none;
+  border: 0;
+  border-left: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  margin-left: 16px;
+  padding: 2px 0 2px 16px;
+  white-space: nowrap;
+}
+
+.xhs-transcript-button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.xhs-transcript-button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+}
+
+.xhs-transcript-button:disabled {
+  cursor: default;
+  opacity: 0.58;
+}

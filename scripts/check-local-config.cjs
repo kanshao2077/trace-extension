@@ -1,6 +1,6 @@
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { checkLocalApiKey } = require('../src/dashscope.js');
+const { checkLocalApiKey } = require('../extension/src/dashscope.js');
 
 const configPath = path.join(__dirname, '../local/dashscope.json');
 let config;

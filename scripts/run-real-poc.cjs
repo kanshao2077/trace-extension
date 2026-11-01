@@ -1,7 +1,7 @@
 const { existsSync, readFileSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
-const { DashScopeClient, checkLocalApiKey } = require('../src/dashscope.js');
-const { TaskService } = require('../src/tasks.js');
+const { DashScopeClient, checkLocalApiKey } = require('../extension/src/dashscope.js');
+const { TaskService } = require('../extension/src/tasks.js');
 
 const root = path.join(__dirname, '..');
 const localPath = name => path.join(root, 'local', name);

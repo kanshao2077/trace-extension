@@ -5,10 +5,10 @@ const {
   selectCurrentNoteMedia,
   validateMediaForSubmission,
   probeMedia,
-} = require('../src/xhs.js');
-const { parseTranscriptionResult, buildMarkdown } = require('../src/transcript.js');
-const { checkLocalApiKey, DashScopeClient } = require('../src/dashscope.js');
-const { TaskService, MemoryStorage, STORAGE_KEY } = require('../src/tasks.js');
+} = require('../extension/src/xhs.js');
+const { parseTranscriptionResult, buildMarkdown } = require('../extension/src/transcript.js');
+const { checkLocalApiKey, DashScopeClient } = require('../extension/src/dashscope.js');
+const { TaskService, MemoryStorage, STORAGE_KEY } = require('../extension/src/tasks.js');
 
 const NOTE_A = 'a'.repeat(24);
 const NOTE_B = 'b'.repeat(24);
@@ -44,7 +44,7 @@ test('只接受小红书详情页中的当前笔记 ID', () => {
 });
 
 test('真实结构 fixture 只读取当前 noteDetailMap 并解析 mediaV2', () => {
-  const { extractCurrentNoteFromState } = require('../src/xhs.js');
+  const { extractCurrentNoteFromState } = require('../extension/src/xhs.js');
   const state = { note: { noteDetailMap: {
     [NOTE_A]: { note: {
       type: 'video', title: '真实结构样本', user: { nickname: '作者' },
