@@ -54,6 +54,9 @@ test('按钮覆盖默认、识别、复制、失败和提交未知状态', () =>
   assert.equal(viewForTask({ status: 'completed' }, { copied: false }).label, '点击复制');
   assert.equal(viewForTask({ status: 'failed' }).label, '提取失败 · 重试');
   assert.equal(viewForTask({ status: 'submission_unknown' }).disabled, true);
+  assert.equal(viewForTask({ status: 'submission_unknown', error: 'network timeout' }).disabled, true);
+  assert.equal(viewForTask({ status: 'submission_unknown', error: 'API_KEY_NOT_CONFIGURED' }).label, '设置 Key 后重试');
+  assert.equal(viewForTask({ status: 'submission_unknown', error: 'API_KEY_NOT_CONFIGURED' }).disabled, false);
 });
 
 test('扩展重启可枚举已持久化的活动任务并排除完成结果', async () => {
@@ -137,4 +140,19 @@ test('后台并发消息共享任务队列，保存配置后刷新服务', async
   assert.equal(updated.updated, true);
   assert.equal(vm.runInContext('servicePromise === null', context), true);
   assert.ok(read('options.js').includes("type: 'XHS_CONFIG_UPDATED'"));
+
+  const missingNoteId = 'b'.repeat(24);
+  const missingSourceUrl = `https://www.xiaohongshu.com/explore/${missingNoteId}`;
+  stored.xhsTranscriptConfigV1 = {};
+  await handleMessage({ type: 'XHS_CONFIG_UPDATED' }, {});
+  await assert.rejects(handleMessage({ type: 'XHS_START', payload: {
+    noteId: missingNoteId,
+    media: {
+      ...payload.media, noteId: missingNoteId, sourceUrl: missingSourceUrl,
+      url: `https://sns-video.xhscdn.com/${missingNoteId}.mp4`,
+    },
+    metadata: { ...payload.metadata, sourceUrl: missingSourceUrl },
+  } }, {}), /API_KEY_NOT_CONFIGURED/);
+  assert.equal(submitCalls, 1, '未配置 Key 时不能发起收费 POST');
+  assert.equal(stored.xhsTranscriptTasksV1.tasks[missingNoteId], undefined, '未配置 Key 时不能留下未知任务');
 });

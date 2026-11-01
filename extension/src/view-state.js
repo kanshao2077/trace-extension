@@ -17,6 +17,9 @@
     if (task.status === 'completed') {
       return { label: copied ? '已复制 ✓' : '点击复制', disabled: false, busy: false };
     }
+    if (task.status === 'submission_unknown' && task.error === 'API_KEY_NOT_CONFIGURED') {
+      return { label: '设置 Key 后重试', disabled: false, busy: false };
+    }
     return views[task.status] || { label: '复制口播', disabled: false, busy: false };
   }
 

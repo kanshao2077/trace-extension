@@ -96,8 +96,13 @@ async function handleMessage(message, sender) {
     servicePromise = null;
     return { updated: true };
   }
-  const service = await getService();
   if (message.type === 'XHS_START') {
+    const stored = await chrome.storage.local.get(CONFIG_KEY);
+    const config = stored[CONFIG_KEY] || {};
+    if (!XhsDashScope.checkLocalApiKey(config.apiKey).configured) {
+      throw new Error('API_KEY_NOT_CONFIGURED');
+    }
+    const service = await getService();
     const noteId = message.payload.noteId;
     if (sender.tab && sender.tab.id) taskTabs.set(noteId, sender.tab.id);
     const task = await service.start(message.payload);
@@ -106,6 +111,7 @@ async function handleMessage(message, sender) {
     await notifyTab(noteId, task);
     return { task: publicTask(task) };
   }
+  const service = await getService();
   if (message.type === 'XHS_GET_TASK') {
     if (sender.tab && sender.tab.id) taskTabs.set(message.noteId, sender.tab.id);
     return { task: publicTask(await service.get(message.noteId)) };
