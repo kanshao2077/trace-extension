@@ -1,12 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "小红书口播提取器",
-  "version": "0.2.3",
-  "description": "在当前小红书视频页提取口播并复制 Markdown 逐字稿。",
+  "name": "口播文稿提取器",
+  "version": "0.3.0",
+  "description": "粘贴小红书、抖音或小宇宙链接，提取原始语音文稿并复制 Markdown。",
   "permissions": ["storage", "alarms", "tabs"],
   "host_permissions": [
     "https://www.xiaohongshu.com/*",
+    "https://*.xhslink.com/*",
     "https://*.xhscdn.com/*",
+    "https://*.douyin.com/*",
+    "https://*.douyinvod.com/*",
+    "https://*.bytecdn.cn/*",
+    "https://*.ixigua.com/*",
+    "https://*.xiaoyuzhoufm.com/*",
+    "https://*.xyzcdn.net/*",
+    "https://*.xyzfm.link/*",
     "https://*.aliyuncs.com/*"
   ],
   "icons": {
@@ -19,7 +27,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "口播 · 本地用量",
+    "default_title": "口播 · 粘贴链接",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -28,8 +36,14 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.xiaohongshu.com/explore/*", "https://www.xiaohongshu.com/discovery/item/*"],
-      "js": ["src/xhs.js", "src/view-state.js", "content.js"],
+      "matches": [
+        "https://www.xiaohongshu.com/explore/*",
+        "https://www.xiaohongshu.com/discovery/item/*",
+        "https://www.douyin.com/video/*",
+        "https://www.douyin.com/user/*",
+        "https://www.xiaoyuzhoufm.com/episode/*"
+      ],
+      "js": ["src/xhs.js", "src/sites.js", "src/view-state.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }

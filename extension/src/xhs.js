@@ -21,6 +21,40 @@
     }
   }
 
+  function parseDouyinVideoId(pageUrl) {
+    try {
+      const url = new URL(pageUrl);
+      if (!/(^|\.)douyin\.com$/i.test(url.hostname)) return '';
+      const match = url.pathname.match(/\/video\/(\d{10,25})(?:\/|$)/);
+      if (match) return match[1];
+      const modalId = url.searchParams.get('modal_id') || '';
+      return /^\d{10,25}$/.test(modalId) ? modalId : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function parseXiaoyuzhouEpisodeId(pageUrl) {
+    try {
+      const url = new URL(pageUrl);
+      if (!/(^|\.)xiaoyuzhoufm\.com$/i.test(url.hostname)) return '';
+      const match = url.pathname.match(/\/episode\/([a-f0-9]{24})(?:\/|$)/i);
+      return match ? match[1].toLowerCase() : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function parsePageItemId(pageUrl) {
+    const xhsId = parseXhsNoteId(pageUrl);
+    if (xhsId) return xhsId;
+    const douyinId = parseDouyinVideoId(pageUrl);
+    if (douyinId) return `douyin:${douyinId}`;
+    const xiaoyuzhouId = parseXiaoyuzhouEpisodeId(pageUrl);
+    if (xiaoyuzhouId) return `xiaoyuzhou:${xiaoyuzhouId}`;
+    return '';
+  }
+
   function validMediaUrl(value) {
     try {
       return ['http:', 'https:'].includes(new URL(value).protocol);
@@ -33,7 +67,7 @@
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
-  function normalizeXhsMediaUrl(value) {
+  function normalizeMediaUrl(value) {
     try {
       const url = new URL(value);
       if (url.protocol === 'http:' && /(^|\.)xhscdn\.com$/i.test(url.hostname)) url.protocol = 'https:';
@@ -63,7 +97,7 @@
     const candidates = Object.values(streamGroups).flatMap(group => Array.isArray(group) ? group : [])
       .map(stream => ({
         noteId,
-        url: normalizeXhsMediaUrl(stream.masterUrl || stream.master_url),
+        url: normalizeMediaUrl(stream.masterUrl || stream.master_url),
         durationSeconds: Number.isFinite(stream.duration) ? stream.duration / 1000 :
           knownDuration(mediaData.video && mediaData.video.duration),
         sizeBytes: Number.isFinite(stream.size) ? stream.size : null,
@@ -76,6 +110,7 @@
       metadata: {
         title: String(note.title || '').trim(),
         author: String(note.user && (note.user.nickname || note.user.nickName) || '').trim(),
+        source: '小红书',
         sourceUrl: pageUrl,
         durationSeconds: media.durationSeconds,
       },
@@ -140,35 +175,71 @@
     }
   }
 
-  function validateMediaForSubmission(media) {
-    if (!media || !parseXhsNoteId(media.sourceUrl) || parseXhsNoteId(media.sourceUrl) !== media.noteId) {
+  function validateMediaForSubmission(media, { allowMissingSize = false } = {}) {
+    if (!media || !parsePageItemId(media.sourceUrl) || parsePageItemId(media.sourceUrl) !== media.noteId) {
       throw new Error('MEDIA_NOT_BOUND_TO_CURRENT_NOTE');
     }
     if (!validMediaUrl(media.url)) throw new Error('MEDIA_URL_INVALID');
     if (!hasSupportedMediaType(media)) throw new Error('MEDIA_TYPE_UNSUPPORTED');
     if (!knownDuration(media.durationSeconds)) throw new Error('MEDIA_DURATION_UNKNOWN');
     if (media.durationSeconds > LIMITS.maxDurationSeconds) throw new Error('MEDIA_DURATION_TOO_LONG');
-    if (!Number.isFinite(media.sizeBytes) || media.sizeBytes <= 0) throw new Error('MEDIA_SIZE_UNKNOWN');
-    if (media.sizeBytes > LIMITS.maxSizeBytes) throw new Error('MEDIA_TOO_LARGE');
+    if (!allowMissingSize && (!Number.isFinite(media.sizeBytes) || media.sizeBytes <= 0)) {
+      throw new Error('MEDIA_SIZE_UNKNOWN');
+    }
+    if (Number.isFinite(media.sizeBytes) && media.sizeBytes > LIMITS.maxSizeBytes) {
+      throw new Error('MEDIA_TOO_LARGE');
+    }
     return true;
   }
 
+  function readSizeBytes(headers) {
+    const contentLength = Number(headers.get('content-length'));
+    if (Number.isFinite(contentLength) && contentLength > 1) return contentLength;
+    const contentRange = headers.get('content-range') || '';
+    const match = contentRange.match(/\/(\d+)\s*$/);
+    return match ? Number(match[1]) : null;
+  }
+
   async function probeMedia(fetchImpl, url) {
-    const response = await fetchImpl(url, { method: 'HEAD' });
-    if (!response.ok) throw new Error(`MEDIA_PROBE_HTTP_${response.status}`);
-    const size = Number(response.headers.get('content-length'));
-    return {
-      contentType: response.headers.get('content-type') || '',
-      sizeBytes: Number.isFinite(size) && size > 0 ? size : null,
-    };
+    const attempts = [
+      { method: 'HEAD' },
+      { method: 'GET', headers: { Range: 'bytes=0-0' } },
+    ];
+    let lastError = null;
+    for (const options of attempts) {
+      try {
+        const response = await fetchImpl(url, options);
+        if (!response.ok) {
+          lastError = new Error(`MEDIA_PROBE_HTTP_${response.status}`);
+          continue;
+        }
+        const sizeBytes = readSizeBytes(response.headers);
+        if (!sizeBytes) {
+          lastError = new Error('MEDIA_SIZE_UNKNOWN');
+          continue;
+        }
+        return {
+          contentType: response.headers.get('content-type') || '',
+          sizeBytes,
+        };
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error('MEDIA_PROBE_FAILED');
   }
 
   return {
     LIMITS,
     parseXhsNoteId,
+    parseDouyinVideoId,
+    parseXiaoyuzhouEpisodeId,
+    parsePageItemId,
     extractCurrentNoteFromState,
     selectCurrentNoteMedia,
     validateMediaForSubmission,
+    validMediaUrl,
+    normalizeMediaUrl,
     probeMedia,
   };
 });

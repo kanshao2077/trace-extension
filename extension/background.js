@@ -1,10 +1,11 @@
-importScripts('src/xhs.js', 'src/transcript.js', 'src/dashscope.js', 'src/tasks.js');
+importScripts('src/xhs.js', 'src/sites.js', 'src/transcript.js', 'src/dashscope.js', 'src/tasks.js');
 
 const CONFIG_KEY = 'xhsTranscriptConfigV1';
 const DEFAULT_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1';
 const pollTimers = new Map();
 const pollCounts = new Map();
 const taskTabs = new Map();
+const linkStarts = new Map();
 let servicePromise = null;
 
 function alarmName(noteId) {
@@ -44,6 +45,24 @@ function getService() {
     });
   }
   return servicePromise;
+}
+
+async function requireConfiguredApiKey() {
+  const stored = await chrome.storage.local.get(CONFIG_KEY);
+  const config = stored[CONFIG_KEY] || {};
+  if (!XhsDashScope.checkLocalApiKey(config.apiKey).configured) {
+    throw new Error('API_KEY_NOT_CONFIGURED');
+  }
+}
+
+async function withProbedMedia(payload) {
+  const media = { ...(payload && payload.media) };
+  if (!Number.isFinite(media.sizeBytes) || media.sizeBytes <= 0) {
+    const probed = await XhsMedia.probeMedia(globalThis.fetch.bind(globalThis), media.url);
+    media.contentType = media.contentType || probed.contentType;
+    media.sizeBytes = probed.sizeBytes;
+  }
+  return { ...payload, media };
 }
 
 async function notifyTab(noteId, task) {
@@ -91,21 +110,118 @@ async function pollOnce(noteId) {
   }
 }
 
+function supportedShortLinkHost(hostname) {
+  return /(^|\.)(xhslink\.com|douyin\.com|xyzfm\.link)$/i.test(hostname);
+}
+
+async function resolveShareUrl(value) {
+  const extracted = XhsSites.extractShareUrl(value);
+  if (!extracted) throw new Error('LINK_NOT_FOUND');
+  if (XhsSites.detectSite(extracted)) return extracted;
+  let hostname = '';
+  try {
+    hostname = new URL(extracted).hostname;
+  } catch (error) {
+    throw new Error('LINK_URL_INVALID');
+  }
+  if (!supportedShortLinkHost(hostname)) throw new Error('UNSUPPORTED_SHARE_LINK');
+  const response = await globalThis.fetch.bind(globalThis)(extracted, { redirect: 'follow' });
+  if (!response.ok) throw new Error(`LINK_RESOLVE_HTTP_${response.status}`);
+  if (!XhsSites.detectSite(response.url)) throw new Error('UNSUPPORTED_SHARE_LINK');
+  return response.url;
+}
+
+async function extractXiaoyuzhouFromPage(pageUrl) {
+  const response = await globalThis.fetch.bind(globalThis)(pageUrl);
+  if (!response.ok) throw new Error(`LINK_PAGE_HTTP_${response.status}`);
+  return XhsSites.extractXiaoyuzhouHtml(await response.text(), pageUrl);
+}
+
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function extractFromTemporaryTab(pageUrl, noteId) {
+  const tab = await chrome.tabs.create({ url: pageUrl, active: false });
+  if (!tab || !tab.id) throw new Error('LINK_TAB_CREATE_FAILED');
+  try {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await wait(1200);
+      try {
+        const response = await chrome.tabs.sendMessage(tab.id, {
+          type: 'XHS_EXTRACT_LINK_MEDIA',
+          noteId,
+        });
+        if (response && response.ok && response.result) return response.result;
+      } catch (error) {}
+    }
+    throw new Error('LINK_MEDIA_NOT_READY');
+  } finally {
+    try { await chrome.tabs.remove(tab.id); } catch (error) {}
+  }
+}
+
+async function performLinkStart(value) {
+  const pageUrl = await resolveShareUrl(value);
+  const identity = XhsSites.detectSite(pageUrl);
+  if (!identity) throw new Error('UNSUPPORTED_SHARE_LINK');
+  const service = await getService();
+  const existing = await service.get(identity.itemId);
+  if (existing && existing.status !== 'failed') {
+    if (existing.taskId && ['submitted', 'processing'].includes(existing.status)) {
+      schedulePolling(identity.itemId);
+    }
+    return existing;
+  }
+  if (existing && existing.status === 'failed') await service.reset(identity.itemId);
+
+  let extracted;
+  if (identity.site === 'xiaoyuzhou') {
+    try {
+      extracted = await extractXiaoyuzhouFromPage(pageUrl);
+    } catch (error) {
+      extracted = await extractFromTemporaryTab(pageUrl, identity.itemId);
+    }
+  } else {
+    extracted = await extractFromTemporaryTab(pageUrl, identity.itemId);
+  }
+  const payload = await withProbedMedia({
+    noteId: identity.itemId,
+    media: extracted.media,
+    metadata: extracted.metadata,
+  });
+  const task = await service.start(payload);
+  if (['submitted', 'processing'].includes(task.status)) schedulePolling(identity.itemId);
+  if (['completed', 'failed'].includes(task.status)) stopPolling(identity.itemId);
+  return task;
+}
+
+function startFromLink(value) {
+  const key = XhsSites.extractShareUrl(value) || String(value || '').trim();
+  if (!key) throw new Error('LINK_NOT_FOUND');
+  if (linkStarts.has(key)) return linkStarts.get(key);
+  const promise = performLinkStart(value).finally(() => linkStarts.delete(key));
+  linkStarts.set(key, promise);
+  return promise;
+}
+
 async function handleMessage(message, sender) {
   if (message.type === 'XHS_CONFIG_UPDATED') {
     servicePromise = null;
     return { updated: true };
   }
+  if (message.type === 'XHS_START_FROM_URL') {
+    await requireConfiguredApiKey();
+    const task = await startFromLink(message.url);
+    return { task: publicTask(task) };
+  }
   if (message.type === 'XHS_START') {
-    const stored = await chrome.storage.local.get(CONFIG_KEY);
-    const config = stored[CONFIG_KEY] || {};
-    if (!XhsDashScope.checkLocalApiKey(config.apiKey).configured) {
-      throw new Error('API_KEY_NOT_CONFIGURED');
-    }
+    await requireConfiguredApiKey();
     const service = await getService();
     const noteId = message.payload.noteId;
+    const payload = await withProbedMedia(message.payload);
     if (sender.tab && sender.tab.id) taskTabs.set(noteId, sender.tab.id);
-    const task = await service.start(message.payload);
+    const task = await service.start(payload);
     if (['submitted', 'processing'].includes(task.status)) schedulePolling(noteId);
     if (['completed', 'failed'].includes(task.status)) stopPolling(noteId);
     await notifyTab(noteId, task);

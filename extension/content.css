@@ -29,3 +29,39 @@
   cursor: default;
   opacity: 0.58;
 }
+
+.xhs-transcript-floating-mount {
+  all: initial;
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2147483647;
+}
+
+.xhs-transcript-floating {
+  appearance: none;
+  background: rgb(17 17 17 / 0.94);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-left-width: 1px;
+  border-radius: 999px;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 0.22);
+  color: rgb(255 255 255 / 0.96);
+  cursor: pointer;
+  font-family: "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  margin: 0;
+  padding: 10px 14px;
+  white-space: nowrap;
+}
+
+.xhs-transcript-floating:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.96);
+  text-decoration: none;
+}
+
+.xhs-transcript-floating:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}

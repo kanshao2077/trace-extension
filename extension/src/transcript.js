@@ -50,9 +50,10 @@
     return sentences;
   }
 
-  function buildMarkdown({ title, author, sourceUrl, durationSeconds, sentences }) {
+  function buildMarkdown({ title, author, sourceLabel, sourceUrl, durationSeconds, sentences }) {
     if (!Array.isArray(sentences) || sentences.length === 0) throw new Error('NO_SPEECH_TRANSCRIPT');
-    const lines = [`# ${cleanText(title) || '小红书视频'}`, '', '- 来源：小红书'];
+    const source = cleanText(sourceLabel) || '网页媒体';
+    const lines = [`# ${cleanText(title) || `${source}文稿`}`, '', `- 来源：${source}`];
     if (cleanText(author)) lines.push(`- 作者：${cleanText(author)}`);
     if (sourceUrl) lines.push(`- 链接：${sourceUrl}`);
     if (Number.isFinite(durationSeconds) && durationSeconds > 0) {

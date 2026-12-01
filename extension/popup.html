@@ -3,15 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>口播 · 本地用量</title>
+  <title>口播 · 粘贴链接</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main class="popup-shell">
     <header class="popup-header">
       <h1>口播</h1>
-      <span>本地记录</span>
+      <span>粘贴链接</span>
     </header>
+
+    <section class="link-section" aria-labelledby="link-label">
+      <label class="section-label" id="link-label" for="share-input">粘贴分享链接或整段文案</label>
+      <form id="link-form">
+        <textarea id="share-input" rows="3" placeholder="小红书 / 抖音 / 小宇宙" autocomplete="off" spellcheck="false"></textarea>
+        <button id="link-submit" class="submit-button" type="submit">提取原文 <span aria-hidden="true">↗</span></button>
+      </form>
+      <p class="link-note" id="link-note" role="status" hidden></p>
+    </section>
 
     <section class="cost-section" aria-labelledby="cost-label">
       <p class="section-label" id="cost-label">估算费用</p>

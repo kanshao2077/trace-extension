@@ -105,8 +105,9 @@
         if (!task || task.status !== 'completed' || !task.result || !task.result.markdown) return null;
         return {
           noteId: task.noteId,
-          title: task.metadata && task.metadata.title || '未命名口播',
+          title: task.metadata && task.metadata.title || '未命名文稿',
           author: task.metadata && task.metadata.author || '',
+          source: task.metadata && task.metadata.source || '',
           durationSeconds: task.metadata && task.metadata.durationSeconds || null,
           savedAt: task.result.savedAt || task.updatedAt,
           markdown: task.result.markdown,
@@ -191,6 +192,7 @@
           const markdown = transcriptApi.buildMarkdown({
             title: task.metadata.title,
             author: task.metadata.author,
+            sourceLabel: task.metadata.source,
             sourceUrl: task.metadata.sourceUrl || task.media.sourceUrl,
             durationSeconds: task.metadata.durationSeconds ?? task.media.durationSeconds,
             sentences,

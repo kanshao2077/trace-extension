@@ -2,6 +2,7 @@
   'use strict';
 
   let button = null;
+  let floatingMount = null;
   let currentNoteId = '';
   let currentTask = null;
   let copied = false;
@@ -15,6 +16,15 @@
       if (!response || !response.ok) throw new Error(response && response.error || 'EXTENSION_NO_RESPONSE');
       return response;
     });
+  }
+
+  function currentIdentity() {
+    return XhsSites.detectSite(location.href);
+  }
+
+  function currentItemId() {
+    const identity = currentIdentity();
+    return identity ? identity.itemId : '';
   }
 
   function injectScript(path) {
@@ -60,6 +70,13 @@
         source: 'xhs-transcript-content', type: 'EXTRACT_CURRENT_NOTE', requestId, noteId,
       }, location.origin);
     });
+  }
+
+  async function extractCurrentItem(noteId) {
+    const identity = currentIdentity();
+    if (!identity || identity.itemId !== noteId) throw new Error('CURRENT_ITEM_NOT_IN_PAGE');
+    if (identity.site === 'xhs') return extractCurrentNote(noteId);
+    return XhsSites.extractCurrentMedia(document, location.href);
   }
 
   function render() {
@@ -129,9 +146,9 @@
     currentTask = currentTask || { noteId, status: 'preparing' };
     render();
     try {
-      const extracted = await extractCurrentNote(noteId);
-      if (extracted.media.noteId !== noteId || XhsMedia.parseXhsNoteId(location.href) !== noteId) return;
-      XhsMedia.validateMediaForSubmission(extracted.media);
+      const extracted = await extractCurrentItem(noteId);
+      if (extracted.media.noteId !== noteId || currentItemId() !== noteId) return;
+      XhsMedia.validateMediaForSubmission(extracted.media, { allowMissingSize: true });
       const response = await send({
         type: 'XHS_START',
         payload: { noteId, media: extracted.media, metadata: extracted.metadata },
@@ -148,14 +165,28 @@
     }
   }
 
-  function findMount() {
+  function findXhsMount() {
     return Array.from(document.querySelectorAll('.interact-container')).find(element =>
       element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0
     );
   }
 
+  function findFloatingMount() {
+    if (!document.body) return null;
+    if (!floatingMount || !floatingMount.isConnected) {
+      floatingMount = document.querySelector('.xhs-transcript-floating-mount');
+      if (!floatingMount) {
+        floatingMount = document.createElement('div');
+        floatingMount.className = 'xhs-transcript-floating-mount';
+        document.body.appendChild(floatingMount);
+      }
+    }
+    return floatingMount;
+  }
+
   function syncPage() {
-    const noteId = XhsMedia.parseXhsNoteId(location.href);
+    const identity = currentIdentity();
+    const noteId = identity ? identity.itemId : '';
     if (noteId !== currentNoteId) {
       currentNoteId = noteId;
       currentTask = null;
@@ -171,20 +202,44 @@
           }).catch(() => {});
       }
     }
-    const mount = noteId && findMount();
+    const mount = identity && identity.site === 'xhs'
+      ? findXhsMount()
+      : identity && findFloatingMount();
     if (mount && !button) {
       button = document.createElement('button');
       button.type = 'button';
-      button.className = 'xhs-transcript-button';
       button.setAttribute('aria-live', 'polite');
       button.addEventListener('click', startOrCopy);
     }
+    if (button) {
+      const className = identity && identity.site === 'xhs'
+        ? 'xhs-transcript-button'
+        : 'xhs-transcript-button xhs-transcript-floating';
+      if (button.className !== className) button.className = className;
+    }
     if (mount && button && button.parentElement !== mount) mount.appendChild(button);
-    if (!mount && button) button.remove();
+    if (!mount && button) {
+      button.remove();
+      if (floatingMount) {
+        floatingMount.remove();
+        floatingMount = null;
+      }
+    }
     render();
   }
 
-  chrome.runtime.onMessage.addListener(message => {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === 'XHS_EXTRACT_LINK_MEDIA') {
+      const identity = currentIdentity();
+      if (!identity || identity.itemId !== message.noteId) {
+        sendResponse({ ok: false, error: 'CURRENT_ITEM_NOT_IN_PAGE' });
+        return;
+      }
+      extractCurrentItem(message.noteId)
+        .then(result => sendResponse({ ok: true, result }))
+        .catch(error => sendResponse({ ok: false, error: String(error.message || error) }));
+      return true;
+    }
     if (message.type === 'XHS_TOOLBAR_START') startOrCopy();
     if (message.type === 'XHS_TASK_UPDATED' && message.task && message.task.noteId === currentNoteId) {
       currentTask = message.task;

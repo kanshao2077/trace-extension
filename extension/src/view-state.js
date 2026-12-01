@@ -46,8 +46,8 @@
     if (/MEDIA_EXTRACTION_TIMEOUT/.test(error)) {
       return '读取当前视频超时。请等待视频加载完成后重试。';
     }
-    if (/MEDIA_(?:TYPE_UNSUPPORTED|DURATION_UNKNOWN|SIZE_UNKNOWN)|CURRENT_NOTE_NOT_VIDEO/.test(error)) {
-      return '当前页面没有可提交的视频媒体，已停止操作。';
+    if (/MEDIA_(?:TYPE_UNSUPPORTED|DURATION_UNKNOWN|SIZE_UNKNOWN)|CURRENT_(?:NOTE_NOT_VIDEO|PAGE_MEDIA_NOT_FOUND)|UNSUPPORTED_PAGE/.test(error)) {
+      return '当前页面没有可提交的音视频媒体，已停止操作。';
     }
     if (/DASHSCOPE_QUERY/.test(error)) {
       return '识别结果暂时查询失败。已有任务 ID，恢复时只查询，不会重新提交。';
@@ -75,11 +75,11 @@
     } else {
       const error = taskError(task);
       let failureLabel = '提取失败 · 重试';
-      const mediaFailure = /MEDIA_|CURRENT_NOTE|ACTIVE_VIDEO|AMBIGUOUS/.test(error);
-      if (mediaFailure) failureLabel = '视频读取失败 · 重试';
+      const mediaFailure = /MEDIA_|CURRENT_|ACTIVE_VIDEO|AMBIGUOUS|UNSUPPORTED_PAGE/.test(error);
+      if (mediaFailure) failureLabel = '媒体读取失败 · 重试';
       if (!mediaFailure && /Failed to fetch|network|timeout/i.test(error)) failureLabel = '网络异常 · 重试';
       const views = {
-        preparing: { label: '获取视频…', disabled: true, busy: true },
+        preparing: { label: '获取媒体…', disabled: true, busy: true },
         submission_unknown: { label: '提交待确认', disabled: true, busy: false },
         submitted: { label: '正在识别…', disabled: true, busy: true },
         processing: { label: '正在识别…', disabled: true, busy: true },

@@ -53,11 +53,12 @@ test('最近逐字稿可展开、真实复制和导出，且不会发起识别',
     createElement(tagName) { return new FakeElement(tagName, this); },
   };
   document.body = new FakeElement('body', document);
-  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings']
+  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'link-submit', 'link-note']
     .forEach(id => document.elements.set(id, new FakeElement(id === 'recent-list' ? 'ol' : 'div', document)));
   document.elements.get('recent-section').hidden = true;
   document.elements.get('task-note').hidden = true;
   document.elements.get('action-note').hidden = true;
+  document.elements.get('link-note').hidden = true;
 
   const markdown = '# 口播测试\n\n逐字稿';
   const messages = [];
@@ -113,4 +114,71 @@ test('最近逐字稿可展开、真实复制和导出，且不会发起识别',
   assert.equal(optionsOpened, true);
   assert.deepEqual(messages.sort(), ['XHS_GET_RECENT', 'XHS_GET_STATS']);
   assert.ok(!messages.includes('XHS_START'));
+});
+
+test('粘贴整段分享文案后交给后台，并自动复制返回的原文', async () => {
+  const document = {
+    elements: new Map(),
+    downloads: [],
+    querySelector(selector) { return this.elements.get(selector.slice(1)); },
+    createElement(tagName) { return new FakeElement(tagName, this); },
+  };
+  document.body = new FakeElement('body', document);
+  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'link-submit', 'link-note']
+    .forEach(id => document.elements.set(id, new FakeElement(id === 'recent-list' ? 'ol' : 'div', document)));
+  document.elements.get('recent-section').hidden = true;
+  document.elements.get('task-note').hidden = true;
+  document.elements.get('action-note').hidden = true;
+  document.elements.get('link-note').hidden = true;
+
+  const markdown = '# 测试节目\n\n- 来源：小宇宙\n\n## 口播逐字稿\n\n[00:00] 原文。';
+  const messages = [];
+  let clipboard = '';
+  const context = vm.createContext({
+    document,
+    console,
+    Blob,
+    URL,
+    navigator: { clipboard: { async writeText(value) { clipboard = value; } } },
+    setTimeout(callback) { callback(); return 1; },
+    chrome: { runtime: {
+      async sendMessage(message) {
+        messages.push(message);
+        if (message.type === 'XHS_GET_STATS') return { ok: true, stats: {
+          completedCount: 0, activeCount: 0, attentionCount: 0, durationSeconds: 0, retainedLimit: 20,
+        } };
+        if (message.type === 'XHS_GET_RECENT') return { ok: true, recent: [] };
+        if (message.type === 'XHS_START_FROM_URL') return {
+          ok: true,
+          task: {
+            noteId: 'xiaoyuzhou:' + 'a'.repeat(24),
+            status: 'completed',
+            result: { markdown },
+          },
+        };
+        throw new Error('UNEXPECTED_MESSAGE');
+      },
+      openOptionsPage() {},
+    } },
+  });
+  const source = readFileSync(path.join(__dirname, '../extension/popup.js'), 'utf8');
+  vm.runInContext(source, context, { filename: 'popup.js' });
+  await flush();
+  await flush();
+
+  const input = document.elements.get('share-input');
+  const shareText = '分享一期节目 https://www.xiaoyuzhoufm.com/episode/' + 'a'.repeat(24) + ' 复制打开';
+  input.value = shareText;
+  await document.elements.get('link-form').listeners.submit({ preventDefault() {} });
+  await flush();
+  await flush();
+  await flush();
+
+  const start = messages.find(message => message.type === 'XHS_START_FROM_URL');
+  assert.equal(start.url, shareText);
+  assert.equal(clipboard, markdown);
+  assert.equal(input.value, '');
+  assert.equal(document.elements.get('link-submit').disabled, false);
+  assert.match(document.elements.get('link-note').textContent, /已提取并自动复制原文/);
+  assert.ok(!messages.some(message => message.type === 'XHS_START'));
 });

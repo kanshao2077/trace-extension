@@ -141,7 +141,7 @@ test('页面按钮、SPA 隔离、迟到响应与剪贴板回退均无真实 ASR
     clearTimeout() {},
     setInterval: callback => { syncPage = callback; return 1; },
   });
-  ['src/xhs.js', 'src/view-state.js', 'content.js'].forEach(file => {
+  ['src/xhs.js', 'src/sites.js', 'src/view-state.js', 'content.js'].forEach(file => {
     vm.runInContext(read(file), context, { filename: file });
   });
   await flush();
