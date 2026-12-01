@@ -3,60 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>口播 · 粘贴链接</title>
+  <title>言迹 TRACE</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main class="popup-shell">
     <header class="popup-header">
-      <h1>口播</h1>
-      <span>粘贴链接</span>
+      <div class="brand">
+        <h1>言迹 <span>TRACE</span></h1>
+        <p>Every word leaves a trace.</p>
+      </div>
+      <details class="header-menu" id="header-menu">
+        <summary aria-label="更多">…</summary>
+        <div class="menu-panel">
+          <button id="settings" class="menu-item" type="button">设置</button>
+          <a class="menu-item" href="https://billing.console.aliyun.com/" target="_blank" rel="noreferrer">阿里云账单</a>
+        </div>
+      </details>
     </header>
 
     <section class="link-section" aria-labelledby="link-label">
-      <label class="section-label" id="link-label" for="share-input">粘贴分享链接或整段文案</label>
+      <label class="visually-hidden" id="link-label" for="share-input">链接或分享文案</label>
       <form id="link-form">
-        <textarea id="share-input" rows="3" placeholder="小红书 / 抖音 / 小宇宙" autocomplete="off" spellcheck="false"></textarea>
-        <button id="link-submit" class="submit-button" type="submit">提取原文 <span aria-hidden="true">↗</span></button>
+        <div class="input-shell">
+          <textarea id="share-input" rows="2" placeholder="小红书、抖音、小宇宙链接或分享文案" autocomplete="off" spellcheck="false"></textarea>
+          <button id="paste-share" class="paste-button" type="button">粘贴</button>
+        </div>
+        <button id="link-submit" class="submit-button" type="submit">提取口播 →</button>
       </form>
       <p class="link-note" id="link-note" role="status" hidden></p>
+      <p class="action-note" id="action-note" role="status" hidden></p>
     </section>
 
-    <section class="cost-section" aria-labelledby="cost-label">
-      <p class="section-label" id="cost-label">估算费用</p>
-      <p class="cost-number numbers" id="cost">¥—</p>
-      <p class="cost-note">仅统计当前保留的成功记录，不是阿里云实时账单。</p>
-    </section>
+    <details class="library">
+      <summary>记录与用量</summary>
+      <div class="library-body">
+        <div class="metrics" aria-label="本地识别统计">
+          <div class="metric"><span class="section-label">文稿</span><strong class="numbers" id="completed">—</strong></div>
+          <div class="metric"><span class="section-label">时长</span><strong class="numbers" id="duration">—</strong></div>
+          <div class="metric"><span class="section-label">估算</span><strong class="numbers" id="cost">¥—</strong></div>
+        </div>
+        <p class="cost-note">本地估算，以阿里云账单为准。</p>
 
-    <section class="metrics" aria-label="本地识别统计">
-      <div class="metric">
-        <span class="section-label">已完成</span>
-        <strong class="numbers" id="completed">—</strong>
+        <section class="recent-section" id="recent-section" aria-labelledby="recent-label" hidden>
+          <div class="recent-heading">
+            <p class="section-label" id="recent-label">最近文稿</p>
+            <span class="section-label numbers" id="recent-count"></span>
+          </div>
+          <ol class="recent-list" id="recent-list"></ol>
+        </section>
+        <p class="task-note" id="task-note" role="status" hidden></p>
+        <span id="retained" hidden>20</span>
       </div>
-      <div class="metric">
-        <span class="section-label">识别时长</span>
-        <strong class="numbers" id="duration">—</strong>
-      </div>
-    </section>
-
-    <section class="recent-section" id="recent-section" aria-labelledby="recent-label" hidden>
-      <div class="recent-heading">
-        <p class="section-label" id="recent-label">最近逐字稿</p>
-        <span class="section-label numbers" id="recent-count"></span>
-      </div>
-      <ol class="recent-list" id="recent-list"></ol>
-    </section>
-
-    <p class="task-note" id="task-note" role="status" hidden></p>
-    <p class="action-note" id="action-note" role="status" hidden></p>
-
-    <footer class="popup-footer">
-      <button id="settings" class="settings-button" type="button">设置与连接 <span aria-hidden="true">↗</span></button>
-      <div class="footer-line">
-        <p>按 ¥0.00008/秒估算 · 最多保留 <span id="retained">20</span> 条</p>
-        <a href="https://billing.console.aliyun.com/" target="_blank" rel="noreferrer">阿里云账单 ↗</a>
-      </div>
-    </footer>
+    </details>
   </main>
   <script src="popup.js"></script>
 </body>

@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync, existsSync } = require('node:fs');
 const path = require('node:path');
-const { viewForTask } = require('../extension/src/view-state.js');
 const { TaskService, MemoryStorage, STORAGE_KEY } = require('../extension/src/tasks.js');
 
 const root = path.join(__dirname, '../extension');
@@ -14,7 +13,6 @@ test('扩展目录包含全部声明资源且不依赖目录外文件', () => {
   const resources = [
     manifest.background.service_worker,
     ...manifest.content_scripts[0].js,
-    ...manifest.content_scripts[0].css,
     ...manifest.web_accessible_resources[0].resources,
     manifest.options_ui.page,
     manifest.action.default_popup,
@@ -34,8 +32,8 @@ test('扩展目录包含全部声明资源且不依赖目录外文件', () => {
   });
 });
 
-test('扩展权限仅限本地任务、定时恢复、标签页和所需域名', () => {
-  assert.deepEqual(manifest.permissions.sort(), ['alarms', 'storage', 'tabs']);
+test('扩展权限仅限本地任务、定时恢复、标签页、剪贴板和所需域名', () => {
+  assert.deepEqual(manifest.permissions.sort(), ['alarms', 'clipboardRead', 'clipboardWrite', 'storage', 'tabs']);
   assert.ok(manifest.host_permissions.includes('https://*.aliyuncs.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.xhscdn.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.douyin.com/*'));
@@ -63,7 +61,8 @@ test('设置页免费检查没有 fetch、提交转写或示例音频', () => {
   const source = read('options.js');
   assert.ok(!source.includes('fetch('));
   assert.ok(!source.includes('.submit('));
-  assert.ok(source.includes('未进行联网验证'));
+  assert.ok(source.includes('首次提取时会自动检查是否可用'));
+  assert.ok(!source.includes('未进行联网验证'));
 });
 
 test('弹层粘贴链接交给后台，保留本地记录、设置与账单入口', () => {
@@ -77,32 +76,25 @@ test('弹层粘贴链接交给后台，保留本地记录、设置与账单入�
   assert.ok(!source.includes('innerHTML'));
   assert.ok(!source.includes('fetch('));
   assert.ok(!source.includes("type: 'XHS_START'"));
+  assert.ok(source.includes('recognizeShareLink'));
+  assert.ok(source.includes('resizeShareInput'));
+  assert.ok(html.includes('言迹 <span>TRACE</span>'));
   assert.ok(html.includes('id="share-input"'));
+  assert.ok(html.includes('id="paste-share"'));
   assert.ok(html.includes('id="link-form"'));
   assert.ok(html.includes('id="recent-list"'));
+  assert.ok(html.includes('记录与用量'));
+  assert.ok(html.includes('aria-label="更多"'));
   assert.ok(html.includes('https://billing.console.aliyun.com/'));
-  assert.ok(html.includes('不是阿里云实时账单'));
+  assert.ok(html.includes('以阿里云账单为准'));
 });
 
-test('按钮覆盖默认、识别、复制、失败和提交未知状态', () => {
-  assert.equal(viewForTask(null).label, '复制口播');
-  assert.equal(viewForTask({ status: 'submitted' }).label, '正在识别…');
-  assert.equal(viewForTask({ status: 'completed' }, { copied: true }).label, '已复制 ✓');
-  assert.equal(viewForTask({ status: 'completed' }, { copied: false }).label, '点击复制');
-  assert.equal(viewForTask({ status: 'failed' }).label, '提取失败 · 重试');
-  assert.equal(viewForTask({ status: 'submission_unknown' }).disabled, true);
-  assert.equal(viewForTask({ status: 'submission_unknown', error: 'network timeout' }).disabled, true);
-  assert.equal(viewForTask({ status: 'submission_unknown', error: 'API_KEY_NOT_CONFIGURED' }).label, '设置 Key 后重试');
-  assert.equal(viewForTask({ status: 'submission_unknown', error: 'API_KEY_NOT_CONFIGURED' }).disabled, false);
-  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: "Failed to execute 'fetch': Illegal invocation" }).label, '提交失败 · 重试');
-  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: "Failed to execute 'fetch': Illegal invocation" }).disabled, false);
-  assert.equal(viewForTask({ status: 'submission_unknown', taskId: 'remote-task', error: 'Illegal invocation' }).disabled, true, '已有远端任务 ID 时禁止重复提交');
-  assert.match(viewForTask({ status: 'submission_unknown', error: 'network timeout' }).detail, /避免重复扣费/);
-  assert.equal(viewForTask({ status: 'failed', error: 'MEDIA_EXTRACTION_TIMEOUT' }).label, '媒体读取失败 · 重试');
-  assert.match(viewForTask({ status: 'failed', error: 'MEDIA_EXTRACTION_TIMEOUT' }).detail, /等待视频加载完成/);
-  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: 'DASHSCOPE_SUBMIT_HTTP_401: denied' }).label, 'Key 被拒绝 · 重试');
-  assert.equal(viewForTask({ status: 'submission_unknown', taskId: null, error: 'DASHSCOPE_SUBMIT_HTTP_401: denied' }).disabled, false);
-  assert.match(viewForTask({ status: 'submission_unknown', taskId: null, error: 'DASHSCOPE_SUBMIT_HTTP_404: missing' }).detail, /服务地址/);
+test('内容脚本只提供后台媒体解析，不向页面注入按钮', () => {
+  const source = read('content.js');
+  assert.ok(source.includes("type !== 'XHS_EXTRACT_LINK_MEDIA'"));
+  assert.ok(!source.includes('createElement(\'button\')'));
+  assert.ok(!source.includes('xhs-transcript-button'));
+  assert.ok(!source.includes('setInterval('));
 });
 
 test('扩展重启可枚举已持久化的活动任务并排除完成结果', async () => {

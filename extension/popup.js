@@ -2,6 +2,7 @@
   'use strict';
 
   const PRICE_PER_SECOND = 0.00008;
+  const DRAFT_KEY = 'xhsTranscriptShareDraftV1';
   const cost = document.querySelector('#cost');
   const completed = document.querySelector('#completed');
   const duration = document.querySelector('#duration');
@@ -13,9 +14,11 @@
   const recentCount = document.querySelector('#recent-count');
   const linkForm = document.querySelector('#link-form');
   const shareInput = document.querySelector('#share-input');
+  const pasteButton = document.querySelector('#paste-share');
   const linkSubmit = document.querySelector('#link-submit');
   const linkNote = document.querySelector('#link-note');
   let watchedTaskId = '';
+  let submittedValue = '';
 
   function formatDuration(seconds) {
     const rounded = Math.round(Number(seconds) || 0);
@@ -54,21 +57,75 @@
 
   function setBusy(busy, label) {
     linkSubmit.disabled = busy;
-    shareInput.disabled = busy;
-    setText(linkSubmit, label || (busy ? '正在提取…' : '提取原文'));
+    pasteButton.disabled = busy;
+    setText(linkSubmit, label || (busy ? '正在提取…' : '提取口播'));
+  }
+
+  function resizeShareInput() {
+    shareInput.style.height = 'auto';
+    shareInput.style.height = `${Math.min(shareInput.scrollHeight || 54, 152)}px`;
+  }
+
+  function recognizeShareLink(value) {
+    const match = String(value || '').match(/https?:\/\/[^\s<>"']+/i);
+    if (!match) return { found: false };
+    let url;
+    try {
+      url = new URL(match[0].replace(/[\]\)\.,;!?，。；！？]+$/g, ''));
+    } catch (error) {
+      return { found: false };
+    }
+    const hostname = url.hostname.toLowerCase();
+    if (/(^|\.)(xiaohongshu\.com|xhslink\.com)$/.test(hostname)) return { found: true, label: '小红书' };
+    if (/(^|\.)douyin\.com$/.test(hostname)) return { found: true, label: '抖音' };
+    if (/(^|\.)(xiaoyuzhoufm\.com|xyzfm\.link)$/.test(hostname)) return { found: true, label: '小宇宙' };
+    return { found: true, unsupported: true };
+  }
+
+  function showRecognizedLink(value) {
+    const recognized = recognizeShareLink(value);
+    if (!recognized.found) {
+      setLinkNote('没有识别到有效链接，请复制完整分享文案。');
+      return;
+    }
+    if (recognized.unsupported) {
+      setLinkNote('已找到链接，但暂不支持这个平台。');
+      return;
+    }
+    setLinkNote(`已识别${recognized.label}链接，点击“提取口播”开始。`);
+  }
+
+  function sessionStorage() {
+    return chrome.storage && chrome.storage.session ? chrome.storage.session : null;
+  }
+
+  async function restoreDraft() {
+    const storage = sessionStorage();
+    if (!storage) return;
+    const stored = await storage.get(DRAFT_KEY);
+    if (!shareInput.value.trim() && stored[DRAFT_KEY]) shareInput.value = stored[DRAFT_KEY];
+    resizeShareInput();
+  }
+
+  async function saveDraft() {
+    const storage = sessionStorage();
+    if (!storage) return;
+    if (shareInput.value) await storage.set({ [DRAFT_KEY]: shareInput.value });
+    else if (storage.remove) await storage.remove(DRAFT_KEY);
   }
 
   function describeLinkError(error) {
     const message = String(error && error.message || error || '');
-    if (/API_KEY_NOT_CONFIGURED/.test(message)) return '还没有配置 API Key，请先在下方“设置与连接”中保存。';
-    if (/LINK_NOT_FOUND|LINK_URL_INVALID/.test(message)) return '没有找到有效链接，请粘贴包含 http 或 https 的分享文案。';
+    if (/API_KEY_NOT_CONFIGURED/.test(message)) return '还没有配置 API Key，请点右上角“…”打开设置保存。';
+    if (/LINK_NOT_FOUND|LINK_URL_INVALID/.test(message)) return '没有找到有效链接，请粘贴包含 http 或 https 的完整分享文案。';
     if (/UNSUPPORTED_SHARE_LINK|UNSUPPORTED_PAGE/.test(message)) return '目前只支持小红书、抖音和小宇宙链接。';
+    if (/UNKNOWN_MESSAGE/.test(message)) return '扩展后台仍是旧版本，请重新加载扩展后再试。';
     if (/LINK_MEDIA_NOT_READY/.test(message)) return '链接已打开，但没有读到媒体。请确认能正常播放、已登录，或稍后重试。';
     if (/MEDIA_DURATION_UNKNOWN|CURRENT_PAGE_MEDIA_NOT_FOUND/.test(message)) return '媒体还没有加载完成，请先让页面能正常播放后重试。';
     if (/MEDIA_PROBE_HTTP_403|LINK_PAGE_HTTP_403|LINK_RESOLVE_HTTP_403/.test(message)) return '平台拒绝了媒体读取，可能需要登录或换一个公开链接。';
     if (/MEDIA_SIZE_UNKNOWN|MEDIA_TYPE_UNSUPPORTED/.test(message)) return '没有读到可提交的音视频文件，请检查链接是否有效。';
     if (/network|Failed to fetch|timeout/i.test(message)) return '网络连接异常，请稍后重试。';
-    return '这次没有提取成功。请检查链接、登录状态与 API Key 后重试。';
+    return `提取失败：${message || '未知错误'}。如仍有疑问，请查看设置与账单。`;
   }
 
   async function copyText(markdown) {
@@ -124,7 +181,7 @@
       const marker = document.createElement('span');
       marker.className = 'recent-marker';
       marker.setAttribute('aria-hidden', 'true');
-      marker.textContent = '+';
+      marker.textContent = '→';
       disclosure.append(title, length, marker);
 
       const detail = document.createElement('div');
@@ -165,18 +222,22 @@
   }
 
   async function load() {
-    const [statsResponse, recentResponse] = await Promise.all([
-      chrome.runtime.sendMessage({ type: 'XHS_GET_STATS' }),
-      chrome.runtime.sendMessage({ type: 'XHS_GET_RECENT' }),
-    ]);
+    const statsResponse = await chrome.runtime.sendMessage({ type: 'XHS_GET_STATS' });
     if (!statsResponse || !statsResponse.ok) throw new Error(statsResponse && statsResponse.error || 'STATS_UNAVAILABLE');
-    if (!recentResponse || !recentResponse.ok) throw new Error(recentResponse && recentResponse.error || 'RECENT_UNAVAILABLE');
     const stats = statsResponse.stats;
     const estimated = stats.durationSeconds * PRICE_PER_SECOND;
     setText(cost, `¥${estimated.toFixed(4)}`);
     setText(completed, `${stats.completedCount} 条`);
     setText(duration, formatDuration(stats.durationSeconds));
     retained.textContent = String(stats.retainedLimit);
+
+    const recentResponse = await chrome.runtime.sendMessage({ type: 'XHS_GET_RECENT' });
+    if (!recentResponse || !recentResponse.ok) {
+      recentSection.hidden = true;
+      taskNote.textContent = `最近文稿暂时无法读取（${recentResponse && recentResponse.error || '未知错误'}）。粘贴和提取仍可使用。`;
+      taskNote.hidden = false;
+      return;
+    }
     renderRecent(recentResponse.recent || []);
     if (stats.attentionCount > 0) {
       taskNote.textContent = `${stats.attentionCount} 条提交待确认，已阻止自动重试。`;
@@ -197,11 +258,15 @@
     const markdown = task.result && task.result.markdown;
     if (!markdown) throw new Error('NO_SPEECH_TRANSCRIPT');
     const copied = await copyText(markdown);
-    setLinkNote(copied ? '已提取并自动复制原文。' : '已提取完成，可在下方最近逐字稿中复制。');
+    setLinkNote(copied ? '已提取并自动复制原文。' : '已提取完成，可在“记录与用量”中复制。');
     if (copied) showAction('已复制完整 Markdown 文稿');
-    shareInput.value = '';
-    await load();
+    if (shareInput.value.trim() === submittedValue) {
+      shareInput.value = '';
+      resizeShareInput();
+      await saveDraft();
+    }
     setBusy(false);
+    await load().catch(() => {});
   }
 
   async function watchTask(noteId) {
@@ -230,7 +295,7 @@
           return;
         }
       }
-      setLinkNote('仍在识别。完成后可在最近逐字稿中查看。');
+      setLinkNote('仍在识别。完成后可在“记录与用量”中查看。');
       setBusy(false);
     } catch (error) {
       setLinkNote(describeLinkError(error));
@@ -241,6 +306,20 @@
   async function submitLink() {
     if (linkSubmit.disabled) return;
     const value = shareInput.value.trim();
+    if (!value) {
+      setLinkNote('请先粘贴链接或整段分享文案。');
+      return;
+    }
+    const recognized = recognizeShareLink(value);
+    if (!recognized.found) {
+      setLinkNote('链接不完整：必须包含 http:// 或 https://，请重新复制整段分享文案。');
+      return;
+    }
+    if (recognized.unsupported) {
+      setLinkNote('已找到链接，但暂不支持这个平台。');
+      return;
+    }
+    submittedValue = value;
     setBusy(true, '解析链接…');
     setLinkNote('正在解析媒体地址…');
     try {
@@ -276,16 +355,39 @@
     submitLink();
   });
 
+  shareInput.addEventListener('input', () => {
+    resizeShareInput();
+    saveDraft().catch(() => {});
+  });
+
+  pasteButton.addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text || !text.trim()) {
+        setLinkNote('剪贴板里没有文本，请先复制完整分享文案。');
+        return;
+      }
+      shareInput.value = text;
+      resizeShareInput();
+      await saveDraft();
+      showRecognizedLink(text);
+    } catch (error) {
+      setLinkNote('浏览器未允许读取剪贴板，请点击输入框后按 Command+V（Windows 为 Ctrl+V）。');
+      if (typeof shareInput.focus === 'function') shareInput.focus();
+    }
+  });
+
   document.querySelector('#settings').addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
   });
 
-  load().catch(() => {
+  restoreDraft().catch(() => {});
+  load().catch(error => {
     setText(cost, '¥—');
     setText(completed, '—');
     setText(duration, '—');
     recentSection.hidden = true;
-    taskNote.textContent = '本地记录读取失败，请重新打开此页面。';
+    taskNote.textContent = `统计信息读取失败（${String(error && error.message || error || '未知错误')}）。粘贴和提取仍可使用。`;
     taskNote.hidden = false;
   });
 })();

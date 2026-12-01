@@ -270,6 +270,3 @@ async function restoreActiveTasks() {
 
 chrome.runtime.onInstalled.addListener(restoreActiveTasks);
 chrome.runtime.onStartup.addListener(restoreActiveTasks);
-chrome.action.onClicked.addListener(tab => {
-  if (tab.id) chrome.tabs.sendMessage(tab.id, { type: 'XHS_TOOLBAR_START' }).catch(() => {});
-});

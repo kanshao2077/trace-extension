@@ -52,6 +52,9 @@
     if (/DASHSCOPE_QUERY/.test(error)) {
       return '识别结果暂时查询失败。已有任务 ID，恢复时只查询，不会重新提交。';
     }
+    if (/EXTENSION_CONTEXT_INVALIDATED|Extension context invalidated/i.test(error)) {
+      return '扩展已更新。请刷新当前页面，再点击“复制口播”。';
+    }
     if (/Failed to fetch|network|timeout/i.test(error)) {
       return '网络连接异常。请检查网络后重试；如果提交结果未知，扩展不会自动重试。';
     }
@@ -74,16 +77,18 @@
       view = { label, disabled: false, busy: false };
     } else {
       const error = taskError(task);
+      const extensionReloaded = /EXTENSION_CONTEXT_INVALIDATED|Extension context invalidated/i.test(error);
       let failureLabel = '提取失败 · 重试';
       const mediaFailure = /MEDIA_|CURRENT_|ACTIVE_VIDEO|AMBIGUOUS|UNSUPPORTED_PAGE/.test(error);
       if (mediaFailure) failureLabel = '媒体读取失败 · 重试';
       if (!mediaFailure && /Failed to fetch|network|timeout/i.test(error)) failureLabel = '网络异常 · 重试';
+      if (extensionReloaded) failureLabel = '请刷新页面';
       const views = {
         preparing: { label: '获取媒体…', disabled: true, busy: true },
         submission_unknown: { label: '提交待确认', disabled: true, busy: false },
         submitted: { label: '正在识别…', disabled: true, busy: true },
         processing: { label: '正在识别…', disabled: true, busy: true },
-        failed: { label: failureLabel, disabled: false, busy: false },
+        failed: { label: failureLabel, disabled: extensionReloaded, busy: false },
       };
       view = views[task.status] || { label: '复制口播', disabled: false, busy: false };
     }

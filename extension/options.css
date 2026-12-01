@@ -1,22 +1,11 @@
 :root {
-  color-scheme: light dark;
-  --background: #ffffff;
-  --foreground: #2b2b2b;
-  --secondary: #454545;
-  --muted: #6b6b6b;
-  --border: #e6e6e6;
-  --focus: #e56b28;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #1c1c1c;
-    --foreground: #e0e0e0;
-    --secondary: #cccccc;
-    --muted: #a6a6a6;
-    --border: #3d3d3d;
-    --focus: #f58a4a;
-  }
+  color-scheme: dark;
+  --background: #0b0b0a;
+  --foreground: #f3f2ed;
+  --muted: #8f8e88;
+  --quiet: #55544f;
+  --border: #292925;
+  --strong-border: #deddd7;
 }
 
 * { box-sizing: border-box; }
@@ -25,28 +14,27 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .settings-shell {
   width: 100%;
-  max-width: 640px;
+  max-width: 680px;
   margin: 0 auto;
-  padding: 64px 32px 48px;
+  padding: 56px 32px 48px;
 }
 
 .settings-header {
-  padding-bottom: 32px;
+  padding-bottom: 30px;
   border-bottom: 1px solid var(--border);
 }
 
 .eyebrow {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.075em;
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 
 h1 {
@@ -60,95 +48,161 @@ h1 {
 .settings-header > p:last-child {
   margin: 12px 0 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
 .settings-section {
-  padding: 32px 0;
+  padding: 28px 0;
   border-bottom: 1px solid var(--border);
 }
 
 h2 {
-  margin: 0 0 24px;
-  font-size: 13px;
+  margin: 0 0 8px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1.5;
+}
+
+.section-intro {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 label {
   display: block;
   margin: 18px 0 8px;
-  color: var(--secondary);
   font-size: 13px;
   line-height: 1.5;
 }
 
 input {
   width: 100%;
-  height: 42px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  height: 44px;
+  padding: 0 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   background: transparent;
   color: var(--foreground);
   font: 14px/1.5 inherit;
+  outline: none;
 }
 
-button, input { -webkit-tap-highlight-color: transparent; }
+input:focus { border-bottom-color: var(--foreground); }
+
+button, input, summary { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, input:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
 }
 
-.hint, .settings-section > p, .settings-footer {
+.hint, .settings-footer {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.7;
 }
 
 .hint { margin: 10px 0 0; }
+.advanced { margin-top: 22px; }
 
-.advanced { margin-top: 20px; }
-summary { width: max-content; color: var(--muted); font-size: 13px; cursor: pointer; }
+summary {
+  width: max-content;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
 
 .action-row {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 38px;
+  min-height: 40px;
   margin-top: 24px;
 }
 
 .primary-button {
-  min-height: 36px;
-  padding: 8px 16px;
+  min-height: 38px;
+  padding: 8px 22px;
   border: 1px solid var(--foreground);
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--foreground);
   color: var(--background);
   font: 13px/18px inherit;
   cursor: pointer;
-  transition: opacity 140ms ease;
+  transition: opacity 180ms ease;
 }
-.primary-button:hover { opacity: 0.82; }
 
-.status { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.primary-button:hover { opacity: 0.82; }
+.status { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.data-status { margin: 14px 0 0; }
+.section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.section-heading .section-intro { margin-bottom: 0; }
 
 .text-button {
-  margin: 10px 0 0;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--foreground);
-  font: 13px/1.7 inherit;
+  font: 12px/1.7 inherit;
   text-underline-offset: 4px;
   cursor: pointer;
 }
-.text-button:hover { text-decoration: underline; }
 
+.text-button:hover { text-decoration: underline; }
+.transcript-list { margin-top: 20px; }
+.empty-state { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.transcript-item { border-top: 1px dotted var(--border); }
+.transcript-item:last-child { border-bottom: 1px dotted var(--border); }
+
+.transcript-disclosure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.transcript-title {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transcript-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.transcript-marker { color: var(--muted); transition: transform 240ms ease; }
+.transcript-item.open .transcript-marker { transform: translateX(3px); }
+.transcript-detail { padding: 0 0 18px; }
+
+.transcript-full-text {
+  max-height: 360px;
+  margin: 0 0 14px;
+  padding: 16px 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font: 12px/1.8 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.transcript-actions { display: flex; gap: 20px; }
 .settings-footer { padding-top: 24px; }
 
 @media (max-width: 520px) {
-  .settings-shell { padding: 40px 24px 32px; }
+  .settings-shell { padding: 40px 22px 32px; }
+  .transcript-disclosure { grid-template-columns: minmax(0, 1fr) 18px; }
+  .transcript-meta { display: none; }
 }
