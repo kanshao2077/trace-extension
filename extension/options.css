@@ -1,11 +1,22 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   --background: #0b0b0a;
   --foreground: #f3f2ed;
   --muted: #8f8e88;
-  --quiet: #55544f;
+  --quiet: #94938b;
   --border: #292925;
   --strong-border: #deddd7;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --background: #faf9f6;
+    --foreground: #201f1c;
+    --muted: #575650;
+    --quiet: #62615a;
+    --border: #cfcec7;
+    --strong-border: #484740;
+  }
 }
 
 * { box-sizing: border-box; }

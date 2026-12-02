@@ -56,7 +56,15 @@
 
     async _read() {
       const stored = (await this.storage.get(STORAGE_KEY))[STORAGE_KEY];
-      return stored && stored.tasks ? stored : { tasks: {}, completedOrder: [] };
+      if (!stored || !stored.tasks) return { tasks: {}, completedOrder: [] };
+      for (const task of Object.values(stored.tasks)) {
+        // Older releases persisted preparing before making any network request.
+        if (task.status === 'preparing' || (task.status === 'submission_unknown' &&
+            /^DASHSCOPE_SUBMIT_HTTP_(401|403):/.test(task.error))) {
+          task.status = 'failed';
+        }
+      }
+      return stored;
     }
 
     async _write(state) {
@@ -121,7 +129,7 @@
       return this._exclusive(async () => {
         const state = await this._read();
         const existing = state.tasks[noteId];
-        if (existing) {
+        if (existing && existing.status !== 'failed') {
           if (existing.taskId && ['submitted', 'processing'].includes(existing.status)) {
             return this._queryExisting(state, existing);
           }
@@ -132,10 +140,13 @@
           throw new Error('REQUEST_NOTE_ID_MISMATCH');
         }
         mediaApi.validateMediaForSubmission(request.media);
+        // Upload is reversible and does not create an ASR job. Persist the submission
+        // guard only after upload succeeds, before the billable call.
+        const inputUrl = request.file ? await this.client.uploadFile(request.file) : request.media.url;
         const timestamp = this.now();
         const task = {
           noteId,
-          status: 'preparing',
+          status: 'submission_unknown',
           taskId: null,
           media: request.media,
           metadata: request.metadata || {},
@@ -146,15 +157,13 @@
         };
         state.tasks[noteId] = task;
         await this._write(state);
-
-        this._touch(task, 'submission_unknown');
-        await this._write(state);
         try {
-          task.taskId = await this.client.submit(task.media.url);
+          task.taskId = await this.client.submit(inputUrl);
           this._touch(task, 'submitted');
           task.error = null;
         } catch (error) {
           task.error = errorMessage(error);
+          if (error.submissionRejected) this._touch(task, 'failed');
         }
         await this._write(state);
         return task;
@@ -221,13 +230,13 @@
       state.completedOrder = order.slice(0, MAX_COMPLETED);
     }
 
-    reset(noteId) {
+    reset(noteId, createdAt) {
       return this._exclusive(async () => {
         const state = await this._read();
         const task = state.tasks[noteId];
         if (!task) return null;
-        if (!['failed', 'submission_unknown'].includes(task.status)) {
-          throw new Error('ONLY_FAILED_OR_UNKNOWN_TASK_CAN_BE_RESET');
+        if (task.status !== 'submission_unknown' || task.createdAt !== createdAt) {
+          throw new Error('TASK_CHANGED');
         }
         delete state.tasks[noteId];
         await this._write(state);

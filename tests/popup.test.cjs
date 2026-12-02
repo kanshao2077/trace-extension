@@ -57,7 +57,7 @@ async function createPopup({ handlers = {}, initialDraft = '', clipboardText = '
     createElement(tagName) { return new FakeElement(tagName, this); },
   };
   document.body = new FakeElement('body', document);
-  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'paste-share', 'link-submit', 'link-note']
+  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'paste-share', 'link-submit', 'link-note', 'recover-task', 'configure-key', 'open-video', 'audio-import']
     .forEach(id => document.elements.set(id, new FakeElement(id === 'recent-list' ? 'ol' : 'div', document)));
   document.elements.get('recent-section').hidden = true;
   document.elements.get('task-note').hidden = true;
@@ -219,4 +219,32 @@ test('最近记录读取失败不会拖垮统计、粘贴和输入区', async ()
   assert.match(document.elements.get('task-note').textContent, /粘贴和提取仍可使用/);
   assert.equal(document.elements.get('link-submit').disabled, false);
   assert.equal(document.elements.get('paste-share').disabled, false);
+});
+
+test('解除待确认保护需要显式点击，解除本身不再次提交', async () => {
+  const popup = await createPopup({ handlers: {
+    XHS_START_FROM_URL: () => ({ ok: true, task: { noteId: 'fixture', createdAt: 42, status: 'submission_unknown' } }),
+    XHS_RESET_TASK: message => ({ ok: message.createdAt === 42 && message.noteId === 'fixture' }),
+  } });
+  const element = id => popup.document.elements.get(id);
+  element('share-input').value = 'https://www.xiaohongshu.com/explore/fixture';
+  await element('link-form').listeners.submit({ preventDefault() {} });
+  await flush();
+  assert.equal(element('recover-task').hidden, false);
+  await element('recover-task').click();
+  assert.equal(element('recover-task').hidden, true);
+  assert.match(element('link-note').textContent, /已解除保护/);
+  assert.equal(popup.messages.filter(m => m.type === 'XHS_START_FROM_URL').length, 1);
+});
+
+test('抖音转义分享链接进入解析，跳转失败时提示详情页替代入口', async () => {
+  const popup = await createPopup({ handlers: {
+    XHS_START_FROM_URL: () => ({ ok: false, error: 'LINK_RESOLVE_NETWORK' }),
+  } });
+  const element = id => popup.document.elements.get(id);
+  element('share-input').value = String.raw`网感剪辑 https\://v.douyin.com/uumqzQQvXM0/ 复制此链接`;
+  await element('link-form').listeners.submit({ preventDefault() {} });
+  await flush();
+  assert.ok(popup.messages.some(message => message.type === 'XHS_START_FROM_URL'));
+  assert.match(element('link-note').textContent, /短链未能跳转/);
 });

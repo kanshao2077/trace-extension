@@ -443,3 +443,86 @@ test('成功结果缓存仅保留最近 20 条', async () => {
   assert.equal(saved.tasks['000000000000000000000019'], undefined);
   assert.equal(saved.tasks[NOTE_A].status, 'completed');
 });
+
+test('服务拒绝的提交可在修正配置后重试，服务端故障保持待确认', async () => {
+  for (const status of [401, 403, 500]) {
+    let calls = 0;
+    const client = new DashScopeClient({
+      apiKey: 'test',
+      fetchImpl: async () => ++calls === 1 ? new Response('', { status }) :
+        Response.json({ output: { task_id: 'accepted' } }),
+    });
+    const service = new TaskService({ storage: new MemoryStorage(), client });
+    const request = { noteId: NOTE_A, media: media(), metadata: metadata() };
+    const first = await service.start(request);
+    assert.equal(first.status, status === 500 ? 'submission_unknown' : 'failed');
+    const second = await service.start(request);
+    assert.equal(second.taskId, status === 500 ? null : 'accepted');
+    assert.equal(calls, status === 500 ? 1 : 2);
+  }
+});
+
+test('升级后可恢复旧准备状态和明确的鉴权拒绝记录', async () => {
+  for (const legacy of [{ status: 'preparing' },
+    { status: 'submission_unknown', error: 'DASHSCOPE_SUBMIT_HTTP_401: denied' }]) {
+    const storage = new MemoryStorage();
+    storage.data[STORAGE_KEY] = { tasks: { [NOTE_A]: legacy }, completedOrder: [] };
+    const service = new TaskService({ storage, client: { async submit() { return 'accepted'; } } });
+    assert.equal((await service.get(NOTE_A)).status, 'failed');
+    const task = await service.start({ noteId: NOTE_A, media: media(), metadata: metadata() });
+    assert.equal(task.taskId, 'accepted');
+  }
+});
+
+test('过期的恢复确认不能解除新任务的保护', async () => {
+  const storage = new MemoryStorage();
+  storage.data[STORAGE_KEY] = { tasks: { [NOTE_A]: { status: 'submission_unknown', createdAt: 2 } } };
+  const service = new TaskService({ storage, client: {} });
+  await assert.rejects(service.reset(NOTE_A, 1), /TASK_CHANGED/);
+  assert.ok(await service.get(NOTE_A));
+  await service.reset(NOTE_A, 2);
+  assert.equal(await service.get(NOTE_A), null);
+});
+
+test('带转义冒号的抖音分享文案可提取短链', () => {
+  assert.equal(extractShareUrl(String.raw`网感剪辑 https\://v.douyin.com/uumqzQQvXM0/ 复制此链接`),
+    'https://v.douyin.com/uumqzQQvXM0/');
+});
+
+test('本地录音上传后使用同一任务恢复文稿，重复点击只提交一次', async () => {
+  const file = new File(['offline'], '录音.wav', { type: 'audio/wav' });
+  let submissions = 0;
+  const client = new DashScopeClient({ apiKey: 'offline', fetchImpl: async (url, options = {}) => {
+    if (url.includes('/uploads?')) return Response.json({data: {
+      upload_host: 'https://offline.oss-cn-beijing.aliyuncs.com',
+      upload_dir: 'dashscope-instant/account/today', max_file_size_mb: 100,
+      signature: 'sig', policy: 'policy', oss_access_key_id: 'id',
+      x_oss_object_acl: 'private', x_oss_forbid_overwrite: 'true',
+    }});
+    if (url.includes('offline.oss-')) {
+      assert.equal(options.headers, undefined);
+      assert.equal([...options.body.keys()].at(-1), 'file');
+      assert.equal(await options.body.get('file').text(), 'offline');
+      return new Response('');
+    }
+    if (url.endsWith('/transcription')) {
+      submissions++;
+      assert.equal(options.headers['X-DashScope-OssResourceResolve'], 'enable');
+      assert.match(JSON.parse(options.body).input.file_urls[0], /^oss:\/\/dashscope-instant\//);
+      return Response.json({output:{task_id:'local-job'}});
+    }
+    if (url.endsWith('/tasks/local-job')) return Response.json({output:{task_status:'SUCCEEDED',results:[{transcription_url:'https://example.org/transcript'}]}});
+    assert.equal(url, 'https://example.org/transcript');
+    return Response.json({transcripts:[{sentences:[{begin_time:0,end_time:1000,text:'离线样本'}]}]});
+  }});
+  const noteId = 'local:' + 'a'.repeat(64);
+  const url = await client.uploadFile(file);
+  const payload = {noteId, media:{noteId,url,sizeBytes:file.size,contentType:file.type,durationSeconds:1}, metadata:{title:file.name,source:'本地音视频'}};
+  const storage = new MemoryStorage();
+  await new TaskService({storage,client}).start(payload);
+  const restored = new TaskService({storage,client});
+  const result = await restored.start(payload);
+  assert.equal(result.status,'completed');
+  assert.match(result.result.markdown,/离线样本/);
+  assert.equal(submissions,1);
+});

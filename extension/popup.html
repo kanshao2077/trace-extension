@@ -16,6 +16,7 @@
       <details class="header-menu" id="header-menu">
         <summary aria-label="更多">…</summary>
         <div class="menu-panel">
+          <a class="menu-item" href="import.html" target="_blank">导入本地音视频</a>
           <button id="settings" class="menu-item" type="button">设置</button>
           <a class="menu-item" href="https://billing.console.aliyun.com/" target="_blank" rel="noreferrer">阿里云账单</a>
         </div>
@@ -29,9 +30,13 @@
           <textarea id="share-input" rows="2" placeholder="小红书、抖音、小宇宙链接或分享文案" autocomplete="off" spellcheck="false"></textarea>
           <button id="paste-share" class="paste-button" type="button">粘贴</button>
         </div>
-        <button id="link-submit" class="submit-button" type="submit">提取口播 →</button>
+        <button id="link-submit" class="submit-button" type="submit">提取口播</button>
       </form>
       <p class="link-note" id="link-note" role="status" hidden></p>
+      <a id="audio-import" class="text-button recovery" href="import.html" target="_blank" hidden>选择本地音视频文件 ↗</a>
+      <a id="open-video" class="text-button recovery" target="_blank" rel="noopener noreferrer" hidden>打开抖音原视频 ↗</a>
+      <button id="recover-task" class="text-button recovery" type="button" hidden>已核对账单，允许再次提交</button>
+      <button id="configure-key" class="text-button recovery" type="button" hidden>打开识别服务设置 →</button>
       <p class="action-note" id="action-note" role="status" hidden></p>
     </section>
 

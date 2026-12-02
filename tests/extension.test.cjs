@@ -37,12 +37,13 @@ test('扩展权限仅限本地任务、定时恢复、标签页、剪贴板和�
   assert.ok(manifest.host_permissions.includes('https://*.aliyuncs.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.xhscdn.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.douyin.com/*'));
+  assert.ok(manifest.host_permissions.includes("https://www.iesdouyin.com/*"));
   assert.ok(manifest.host_permissions.includes('https://*.douyinvod.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.xhslink.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.xyzfm.link/*'));
   assert.ok(manifest.host_permissions.includes('https://*.xiaoyuzhoufm.com/*'));
   assert.ok(manifest.host_permissions.includes('https://*.xyzcdn.net/*'));
-  assert.ok(manifest.content_scripts[0].matches.includes('https://www.douyin.com/video/*'));
+  assert.ok(manifest.content_scripts[0].matches.includes('https://www.douyin.com/*'));
   assert.ok(manifest.content_scripts[0].matches.includes('https://www.xiaoyuzhoufm.com/episode/*'));
   assert.ok(manifest.content_scripts[0].js.includes('src/sites.js'));
   assert.ok(!JSON.stringify(manifest).includes('unsafe_eval'));
@@ -399,6 +400,7 @@ test('短链先解析到详情页，临时后台标签只提取媒体并立即�
     storage: { local: { async get() { return {}; }, async set() {} } },
     alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
     tabs: {
+      async get() { return { title: '抖音' }; },
       async create(options) { return { id: 77, url: options.url }; },
       async sendMessage(tabId, message) {
         assert.equal(tabId, 77);

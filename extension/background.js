@@ -1,4 +1,4 @@
-importScripts('src/xhs.js', 'src/sites.js', 'src/transcript.js', 'src/dashscope.js', 'src/tasks.js');
+importScripts('src/xhs.js', 'src/sites.js', 'src/transcript.js', 'src/dashscope.js', 'src/tasks.js', 'src/douyin.js');
 
 const CONFIG_KEY = 'xhsTranscriptConfigV1';
 const DEFAULT_BASE_URL = 'https://dashscope.aliyuncs.com/api/v1';
@@ -125,7 +125,12 @@ async function resolveShareUrl(value) {
     throw new Error('LINK_URL_INVALID');
   }
   if (!supportedShortLinkHost(hostname)) throw new Error('UNSUPPORTED_SHARE_LINK');
-  const response = await globalThis.fetch.bind(globalThis)(extracted, { redirect: 'follow' });
+  let response;
+  try {
+    response = await globalThis.fetch(extracted, { redirect: 'follow' });
+  } catch {
+    throw new Error('LINK_RESOLVE_NETWORK');
+  }
   if (!response.ok) throw new Error(`LINK_RESOLVE_HTTP_${response.status}`);
   if (!XhsSites.detectSite(response.url)) throw new Error('UNSUPPORTED_SHARE_LINK');
   return response.url;
@@ -141,23 +146,96 @@ function wait(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function extractFromTemporaryTab(pageUrl, noteId) {
-  const tab = await chrome.tabs.create({ url: pageUrl, active: false });
+async function downloadTrack(tabId, noteId, track, duration) {
+  const send = message => chrome.tabs.sendMessage(tabId, { ...message, noteId });
+  const opened = await send({ type: 'TRACE_AUDIO_OPEN', track, duration });
+  if (!opened?.ok) {
+    // The extension can also read public CDNs covered by its existing host permissions.
+    // A platform refusal or an incomplete file is final for this candidate.
+    if (opened?.error !== 'Failed to fetch') throw new Error(opened?.error || 'DOUYIN_DOWNLOAD_FAILED');
+    const response = await fetch(track.url, { credentials: 'omit', signal: AbortSignal.timeout(90000) });
+    return TraceDouyin.readFile(response, track, duration);
+  }
+  const { size, token } = opened;
+  try {
+    if (!Number.isSafeInteger(size) || size <= 0 || size > 100 * 1024 * 1024) throw new Error('MEDIA_TOO_LARGE');
+    const chunks = [];
+    for (let offset = 0; offset < size;) {
+      const part = await send({ type: 'TRACE_AUDIO_READ', token, offset });
+      if (!part?.ok) throw new Error(part?.error || 'DOUYIN_DOWNLOAD_FAILED');
+      const bytes = Uint8Array.from(atob(part.data), c => c.charCodeAt(0));
+      if (!bytes.length || bytes.length > size - offset) throw new Error('DOUYIN_INCOMPLETE_MEDIA');
+      chunks.push(bytes);
+      offset += bytes.length;
+    }
+    const audio = track.kind === 'audio';
+    return new File(chunks, audio ? 'track.m4a' : 'work.mp4', { type: audio ? 'audio/mp4' : 'video/mp4' });
+  } finally {
+    await send({ type: 'TRACE_AUDIO_CLOSE', token }).catch(() => {});
+  }
+}
+
+async function prepareDouyinFile(result, tabId, noteId) {
+  if (result.media?.noteId !== noteId || XhsSites.detectSite(result.media.sourceUrl)?.itemId !== noteId) {
+    throw new Error('CURRENT_ITEM_NOT_IN_PAGE');
+  }
+  let error = new Error('DOUYIN_INCOMPLETE_MEDIA');
+  for (const track of result.tracks.slice(0, 8)) {
+    if (!TraceDouyin.allowedUrl(track?.url)) continue;
+    try {
+      const file = await downloadTrack(tabId, noteId, track, result.media.durationSeconds);
+      return { metadata: result.metadata, file, media: {
+        ...result.media, url: track.url, sizeBytes: file.size, contentType: file.type,
+      } };
+    } catch (e) {
+      // Large, directly playable files can still take the existing URL-only path.
+      // Never send a rejected, incomplete or silent file as a fallback.
+      if (result.playerFile && e.message === 'MEDIA_TOO_LARGE') {
+        return { metadata: result.metadata, media: result.media };
+      }
+      error = e;
+    }
+  }
+  throw error;
+}
+
+async function extractFromTemporaryTab(pageUrl, noteId, existingTab = null) {
+  const tab = existingTab || await chrome.tabs.create({ url: pageUrl, active: false });
   if (!tab || !tab.id) throw new Error('LINK_TAB_CREATE_FAILED');
   try {
+    let lastPlayerError = '';
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await wait(1200);
+      if (noteId.startsWith('douyin:') && /验证码中间页/.test((await chrome.tabs.get(tab.id)).title || '')) {
+        throw new Error('DOUYIN_VERIFICATION:' + noteId.slice(7));
+      }
+      let response;
       try {
-        const response = await chrome.tabs.sendMessage(tab.id, {
+        response = await chrome.tabs.sendMessage(tab.id, {
           type: 'XHS_EXTRACT_LINK_MEDIA',
           noteId,
         });
-        if (response && response.ok && response.result) return response.result;
-      } catch (error) {}
+        lastPlayerError = response?.error || '';
+      } catch {
+        lastPlayerError = 'PLAYER_NOT_CONNECTED';
+      }
+      if (response?.ok && response.result) {
+        if (noteId.startsWith('douyin:') && response.result.tracks?.length) {
+          return await prepareDouyinFile(response.result, tab.id, noteId);
+        }
+        return response.result;
+      }
     }
+    if (noteId.startsWith('douyin:') && lastPlayerError === 'DOUYIN_LOCAL_STREAM') {
+      throw new Error('DOUYIN_LOCAL_STREAM');
+    }
+    if (existingTab && lastPlayerError === 'PLAYER_NOT_CONNECTED') throw new Error('DOUYIN_PAGE_RELOAD');
+    if (noteId.startsWith('douyin:')) throw new Error('DOUYIN_PLAYER_NOT_READY:' + noteId.slice(7));
     throw new Error('LINK_MEDIA_NOT_READY');
   } finally {
-    try { await chrome.tabs.remove(tab.id); } catch (error) {}
+    if (!existingTab) {
+      try { await chrome.tabs.remove(tab.id); } catch (error) {}
+    }
   }
 }
 
@@ -173,7 +251,6 @@ async function performLinkStart(value) {
     }
     return existing;
   }
-  if (existing && existing.status === 'failed') await service.reset(identity.itemId);
 
   let extracted;
   if (identity.site === 'xiaoyuzhou') {
@@ -182,11 +259,17 @@ async function performLinkStart(value) {
     } catch (error) {
       extracted = await extractFromTemporaryTab(pageUrl, identity.itemId);
     }
+  } else if (identity.site === 'douyin') {
+    const tabs = await chrome.tabs.query({ url: 'https://www.douyin.com/*', currentWindow: true });
+    const matches = tabs.filter(tab => !tab.discarded && XhsSites.detectSite(tab.url)?.itemId === identity.itemId);
+    const openTab = matches.find(tab => tab.active) || matches[0];
+    extracted = await extractFromTemporaryTab(pageUrl, identity.itemId, openTab);
   } else {
     extracted = await extractFromTemporaryTab(pageUrl, identity.itemId);
   }
   const payload = await withProbedMedia({
     noteId: identity.itemId,
+    file: extracted.file,
     media: extracted.media,
     metadata: extracted.metadata,
   });
@@ -219,6 +302,9 @@ async function handleMessage(message, sender) {
     await requireConfiguredApiKey();
     const service = await getService();
     const noteId = message.payload.noteId;
+    if (String(noteId).startsWith('local:') && sender.url !== chrome.runtime.getURL('import.html')) {
+      throw new Error('LOCAL_FILE_PAGE_REQUIRED');
+    }
     const payload = await withProbedMedia(message.payload);
     if (sender.tab && sender.tab.id) taskTabs.set(noteId, sender.tab.id);
     const task = await service.start(payload);
@@ -239,8 +325,7 @@ async function handleMessage(message, sender) {
     return { task: publicTask(await service.get(message.noteId)) };
   }
   if (message.type === 'XHS_RESET_TASK') {
-    stopPolling(message.noteId);
-    return { task: publicTask(await service.reset(message.noteId)) };
+    return { task: publicTask(await service.reset(message.noteId, message.createdAt)) };
   }
   if (message.type === 'XHS_CLEAR_COMPLETED') {
     await service.clearCompleted();

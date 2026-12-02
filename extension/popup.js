@@ -17,6 +17,10 @@
   const pasteButton = document.querySelector('#paste-share');
   const linkSubmit = document.querySelector('#link-submit');
   const linkNote = document.querySelector('#link-note');
+  const recoverButton = document.querySelector('#recover-task');
+  const openVideo = document.querySelector('#open-video');
+  const configureButton = document.querySelector('#configure-key');
+  let pendingRecovery = null;
   let watchedTaskId = '';
   let submittedValue = '';
 
@@ -51,6 +55,11 @@
   }
 
   function setLinkNote(message) {
+    pendingRecovery = null;
+    recoverButton.hidden = true;
+    configureButton.hidden = true;
+    openVideo.hidden = true;
+    document.querySelector('#audio-import').hidden = true;
     linkNote.textContent = message || '';
     linkNote.hidden = !message;
   }
@@ -67,7 +76,7 @@
   }
 
   function recognizeShareLink(value) {
-    const match = String(value || '').match(/https?:\/\/[^\s<>"']+/i);
+    const match = String(value || '').replace(/(https?)\\:(?=\/\/)/gi, '$1:').match(/https?:\/\/[^\s<>"']+/i);
     if (!match) return { found: false };
     let url;
     try {
@@ -117,16 +126,67 @@
   function describeLinkError(error) {
     const message = String(error && error.message || error || '');
     if (/API_KEY_NOT_CONFIGURED/.test(message)) return '还没有配置 API Key，请点右上角“…”打开设置保存。';
+    if (/DASHSCOPE_SUBMIT_HTTP_401/.test(message)) return 'API Key 未通过验证。请在设置中更新，再用此链接重试。';
+    if (/DASHSCOPE_SUBMIT_HTTP_403/.test(message)) return '服务拒绝了本次请求。请检查 API Key 的权限、地域和服务地址。';
+    if (/LINK_RESOLVE_NETWORK/.test(message)) return '分享短链未能跳转。请在浏览器打开短链，复制跳转后的视频或单集详情页地址再试。';
+    if (/DOUYIN_INCOMPLETE_MEDIA/.test(message)) return '媒体不完整、缺少可核对的音轨或时长不符，已停止提交。';
+    if (/MEDIA_PROBE_NETWORK/.test(message)) return '已找到媒体，但无法连接媒体服务器。请确认原页面可以播放后再试。';
     if (/LINK_NOT_FOUND|LINK_URL_INVALID/.test(message)) return '没有找到有效链接，请粘贴包含 http 或 https 的完整分享文案。';
     if (/UNSUPPORTED_SHARE_LINK|UNSUPPORTED_PAGE/.test(message)) return '目前只支持小红书、抖音和小宇宙链接。';
     if (/UNKNOWN_MESSAGE/.test(message)) return '扩展后台仍是旧版本，请重新加载扩展后再试。';
-    if (/LINK_MEDIA_NOT_READY/.test(message)) return '链接已打开，但没有读到媒体。请确认能正常播放、已登录，或稍后重试。';
+    if (/DOUYIN_LOCAL_STREAM/.test(message)) return '未找到能与当前抖音作品核对的完整音轨。可导入原文件，此次未提交。';
+    if (/DOUYIN_PAGE_RELOAD/.test(message)) return '言迹未连接到已打开的视频页。请刷新该视频页，让扩展加载后再提取。';
+    if (/LINK_MEDIA_NOT_READY/.test(message)) return '链接已打开，但页面上还没有可提取的媒体。请确认原页面能播放后再试。';
     if (/MEDIA_DURATION_UNKNOWN|CURRENT_PAGE_MEDIA_NOT_FOUND/.test(message)) return '媒体还没有加载完成，请先让页面能正常播放后重试。';
-    if (/MEDIA_PROBE_HTTP_403|LINK_PAGE_HTTP_403|LINK_RESOLVE_HTTP_403/.test(message)) return '平台拒绝了媒体读取，可能需要登录或换一个公开链接。';
+    if (/LINK_RESOLVE_HTTP_403/.test(message)) return '分享短链跳转时收到 403。请打开短链，将跳转后的详情页地址粘贴到这里。尚未提交转写。';
+    if (/LINK_PAGE_HTTP_403/.test(message)) return '平台拒绝了扩展读取详情页的请求（403）。尚未提交转写。';
+    if (/MEDIA_PROBE_HTTP_403/.test(message)) return '已找到媒体地址，但媒体服务器拒绝了扩展的读取请求（403）。当前地址无法用于转写，尚未提交。';
     if (/MEDIA_SIZE_UNKNOWN|MEDIA_TYPE_UNSUPPORTED/.test(message)) return '没有读到可提交的音视频文件，请检查链接是否有效。';
     if (/network|Failed to fetch|timeout/i.test(message)) return '网络连接异常，请稍后重试。';
     return `提取失败：${message || '未知错误'}。如仍有疑问，请查看设置与账单。`;
   }
+
+  function showError(error) {
+    const player = String(error.message || error).match(/^DOUYIN_(VERIFICATION|PLAYER_NOT_READY):(\d{10,25})$/);
+    if (player) {
+      setLinkNote(player[1] === 'VERIFICATION'
+        ? '抖音要求完成验证。打开原视频完成验证，开始播放后，在该页打开言迹重试。'
+        : '暂未读到可转写的媒体。打开原视频并播放，再从该页打开言迹重试。');
+      openVideo.href = 'https://www.douyin.com/video/' + player[2];
+      openVideo.hidden = false;
+      return;
+    }
+    setLinkNote(describeLinkError(error));
+    document.querySelector('#audio-import').hidden = !/DOUYIN_LOCAL_STREAM|DOUYIN_INCOMPLETE_MEDIA|MEDIA_PROBE_HTTP_403/.test(String(error));
+    configureButton.hidden = !/API_KEY_NOT_CONFIGURED|DASHSCOPE_SUBMIT_HTTP_(401|403)/.test(String(error));
+  }
+
+  function showUnconfirmed(task) {
+    setLinkNote('未收到提交确认，服务可能已计费。请在右上角菜单核对阿里云账单。');
+    if (shareInput.value.trim() !== submittedValue) return;
+    pendingRecovery = task;
+    recoverButton.hidden = false;
+  }
+
+  recoverButton.addEventListener('click', async () => {
+    const task = pendingRecovery;
+    if (!task || shareInput.value.trim() !== submittedValue) return;
+    setLinkNote('正在解除提交保护…');
+    setBusy(true);
+    try {
+      const result = await chrome.runtime.sendMessage({
+        type: 'XHS_RESET_TASK', noteId: task.noteId, createdAt: task.createdAt,
+      });
+      if (!result || !result.ok) throw new Error('TASK_CHANGED');
+      setLinkNote('已解除保护。再次点击“提取口播”将发起新的收费请求。');
+    } catch (error) {
+      setLinkNote('恢复状态未确认。请再次点击“提取口播”查看当前任务。');
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  configureButton.addEventListener('click', () => chrome.runtime.openOptionsPage());
 
   async function copyText(markdown) {
     try {
@@ -208,7 +268,13 @@
       exportButton.textContent = '导出 Markdown';
       exportButton.addEventListener('click', () => downloadMarkdown(task));
       actions.append(copyButton, exportButton);
-      detail.append(byline, actions);
+      const preview = document.createElement('p');
+      preview.className = 'transcript-preview';
+      const body = task.markdown.split('\n## 口播逐字稿\n').pop();
+      const lines = body.split(/\r?\n/).filter(line => line.trim());
+      preview.textContent = lines.slice(0, 3).join('\n');
+      preview.hidden = !preview.textContent;
+      detail.append(byline, actions, preview);
 
       disclosure.addEventListener('click', () => {
         const open = detail.hidden;
@@ -285,12 +351,12 @@
           return;
         }
         if (task.status === 'submission_unknown') {
-          setLinkNote('提交结果待确认。为避免重复扣费，已停止自动重试。');
+          showUnconfirmed(task);
           setBusy(false);
           return;
         }
         if (task.status === 'failed') {
-          setLinkNote(describeLinkError(task.error || task.lastQueryError));
+          showError(task.error || task.lastQueryError);
           setBusy(false);
           return;
         }
@@ -298,7 +364,7 @@
       setLinkNote('仍在识别。完成后可在“记录与用量”中查看。');
       setBusy(false);
     } catch (error) {
-      setLinkNote(describeLinkError(error));
+      showError(error);
       setBusy(false);
     }
   }
@@ -319,6 +385,7 @@
       setLinkNote('已找到链接，但暂不支持这个平台。');
       return;
     }
+    actionNote.hidden = true;
     submittedValue = value;
     setBusy(true, '解析链接…');
     setLinkNote('正在解析媒体地址…');
@@ -333,19 +400,19 @@
         return;
       }
       if (task.status === 'failed') {
-        setLinkNote(describeLinkError(task.error));
+        showError(task.error);
         setBusy(false);
         return;
       }
       if (task.status === 'submission_unknown') {
-        setLinkNote('提交结果待确认。为避免重复扣费，已停止自动重试。');
+        showUnconfirmed(task);
         setBusy(false);
         return;
       }
       setBusy(true, '正在识别…');
       watchTask(task.noteId);
     } catch (error) {
-      setLinkNote(describeLinkError(error));
+      showError(error);
       setBusy(false);
     }
   }
@@ -356,6 +423,7 @@
   });
 
   shareInput.addEventListener('input', () => {
+    if (!linkSubmit.disabled) setLinkNote('');
     resizeShareInput();
     saveDraft().catch(() => {});
   });

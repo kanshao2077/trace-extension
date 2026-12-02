@@ -25,10 +25,9 @@
     try {
       const url = new URL(pageUrl);
       if (!/(^|\.)douyin\.com$/i.test(url.hostname)) return '';
-      const match = url.pathname.match(/\/video\/(\d{10,25})(?:\/|$)/);
-      if (match) return match[1];
       const modalId = url.searchParams.get('modal_id') || '';
-      return /^\d{10,25}$/.test(modalId) ? modalId : '';
+      if (/^\d{10,25}$/.test(modalId)) return modalId;
+      return url.pathname.match(/\/video\/(\d{10,25})(?:\/|$)/)?.[1] || '';
     } catch (error) {
       return '';
     }
@@ -176,10 +175,12 @@
   }
 
   function validateMediaForSubmission(media, { allowMissingSize = false } = {}) {
-    if (!media || !parsePageItemId(media.sourceUrl) || parsePageItemId(media.sourceUrl) !== media.noteId) {
+    const local = /^local:[a-f0-9]{64}$/.test(media?.noteId) &&
+      /^oss:\/\/dashscope-instant\/[a-zA-Z0-9_./-]+$/.test(media.url);
+    if (!local && (!media || !parsePageItemId(media.sourceUrl) || parsePageItemId(media.sourceUrl) !== media.noteId)) {
       throw new Error('MEDIA_NOT_BOUND_TO_CURRENT_NOTE');
     }
-    if (!validMediaUrl(media.url)) throw new Error('MEDIA_URL_INVALID');
+    if (!local && !validMediaUrl(media.url)) throw new Error('MEDIA_URL_INVALID');
     if (!hasSupportedMediaType(media)) throw new Error('MEDIA_TYPE_UNSUPPORTED');
     if (!knownDuration(media.durationSeconds)) throw new Error('MEDIA_DURATION_UNKNOWN');
     if (media.durationSeconds > LIMITS.maxDurationSeconds) throw new Error('MEDIA_DURATION_TOO_LONG');
@@ -223,7 +224,7 @@
           sizeBytes,
         };
       } catch (error) {
-        lastError = error;
+        lastError = new Error('MEDIA_PROBE_NETWORK');
       }
     }
     throw lastError || new Error('MEDIA_PROBE_FAILED');

@@ -19,7 +19,7 @@
   }
 
   function extractShareUrl(value) {
-    const text = String(value || '').trim();
+    const text = String(value || '').replace(/(https?)\\:(?=\/\/)/gi, '$1:').trim();
     if (!text) return '';
     const matches = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
     for (const match of matches) {
@@ -171,7 +171,18 @@
   }
 
   function extractDouyin(documentRef, pageUrl, identity) {
-    const video = chooseMediaElement(documentRef, 'video');
+    // A preloaded neighbour can have a direct URL while the playing video uses a blob.
+    const videos = Array.from(documentRef.querySelectorAll('video'));
+    const playing = videos.filter(item => !item.paused && !item.ended && item.readyState >= 2);
+    // Do not use a preloaded neighbour merely because it has a downloadable src.
+    const video = videos.length === 1 ? videos[0] : playing.length === 1 ? playing[0] : null;
+    let url = mediaUrlFromElement(video);
+    if (video && !XhsMedia.validMediaUrl(url)) {
+      const sources = video.querySelectorAll ? Array.from(video.querySelectorAll('source')) : [];
+      const direct = [video.src, ...sources.map(source => source.src)].find(XhsMedia.validMediaUrl);
+      if (!direct && url.startsWith('blob:')) throw new Error('DOUYIN_LOCAL_STREAM');
+      url = direct || '';
+    }
     const title = metaContent(documentRef, [
       'meta[property="og:title"]',
       'meta[name="twitter:title"]',
@@ -184,7 +195,7 @@
     return directResult({
       identity,
       pageUrl,
-      url: mediaUrlFromElement(video),
+      url,
       durationSeconds: video && video.duration,
       title,
       author,

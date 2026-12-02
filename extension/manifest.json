@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "言迹 TRACE",
-  "version": "0.3.2",
+  "version": "0.3.6",
   "description": "粘贴小红书、抖音或小宇宙链接，提取原始口播文稿。",
   "permissions": ["storage", "alarms", "tabs", "clipboardRead", "clipboardWrite"],
   "host_permissions": [
@@ -9,6 +9,7 @@
     "https://*.xhslink.com/*",
     "https://*.xhscdn.com/*",
     "https://*.douyin.com/*",
+    "https://www.iesdouyin.com/*",
     "https://*.douyinvod.com/*",
     "https://*.bytecdn.cn/*",
     "https://*.ixigua.com/*",
@@ -39,12 +40,17 @@
       "matches": [
         "https://www.xiaohongshu.com/explore/*",
         "https://www.xiaohongshu.com/discovery/item/*",
-        "https://www.douyin.com/video/*",
-        "https://www.douyin.com/user/*",
+        "https://www.douyin.com/*",
         "https://www.xiaoyuzhoufm.com/episode/*"
       ],
-      "js": ["src/xhs.js", "src/sites.js", "content.js"],
+      "js": ["src/xhs.js", "src/sites.js", "src/douyin.js", "content.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.douyin.com/*"],
+      "world": "MAIN",
+      "js": ["src/douyin.js", "douyin-page.js"],
+      "run_at": "document_start"
     }
   ],
   "web_accessible_resources": [

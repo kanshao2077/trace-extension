@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>音频转写 · 言迹 TRACE</title><link rel="stylesheet" href="options.css"></head>
+<body><main class="settings-shell">
+<header class="settings-header"><p class="eyebrow">言迹 TRACE</p><h1>音频转写</h1></header>
+<section class="settings-section"><h2>选择本地音视频文件</h2><input id="file" type="file" accept=".mp3,.m4a,.mp4,.wav,.aac,.flac,.ogg"><p class="hint">单个文件最多 100 MB。点击提交后会上传至你自己的阿里云临时存储，并按账户用量计费。</p>
+<audio id="preview" controls hidden></audio><p><button class="primary-button" id="submit" disabled>上传并转写</button></p></section>
+<p id="status" role="status" aria-live="polite"></p><a href="options.html" style="color:inherit">设置与我的文稿</a></main>
+<script src="src/dashscope.js"></script><script src="import.js"></script></body></html>
