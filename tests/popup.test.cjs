@@ -57,7 +57,7 @@ async function createPopup({ handlers = {}, initialDraft = '', clipboardText = '
     createElement(tagName) { return new FakeElement(tagName, this); },
   };
   document.body = new FakeElement('body', document);
-  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'paste-share', 'link-submit', 'link-note', 'recover-task', 'configure-key', 'open-video', 'audio-import']
+  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'paste-share', 'link-submit', 'link-note', 'recover-task', 'configure-key', 'pending-jobs', 'open-video', 'audio-import']
     .forEach(id => document.elements.set(id, new FakeElement(id === 'recent-list' ? 'ol' : 'div', document)));
   document.elements.get('recent-section').hidden = true;
   document.elements.get('task-note').hidden = true;

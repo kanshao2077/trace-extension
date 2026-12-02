@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "言迹 TRACE",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "粘贴小红书、抖音或小宇宙链接，提取原始口播文稿。",
   "permissions": ["storage", "alarms", "tabs", "clipboardRead", "clipboardWrite"],
   "host_permissions": [

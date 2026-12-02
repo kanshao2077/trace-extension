@@ -96,7 +96,7 @@ async function pollOnce(noteId) {
   try {
     const service = await getService();
     const task = await service.resume(noteId);
-    await notifyTab(noteId, task);
+    await notifyTab(noteId, task).catch(() => {});
     if (['submitted', 'processing'].includes(task.status)) {
       pollCounts.set(noteId, (pollCounts.get(noteId) || 0) + 1);
       schedulePolling(noteId);
@@ -105,7 +105,7 @@ async function pollOnce(noteId) {
     }
     return task;
   } catch (error) {
-    stopPolling(noteId);
+    // Keep the durable alarm on transient query or storage failures.
     return null;
   }
 }
@@ -218,6 +218,7 @@ async function extractFromTemporaryTab(pageUrl, noteId, existingTab = null) {
         lastPlayerError = response?.error || '';
       } catch {
         lastPlayerError = 'PLAYER_NOT_CONNECTED';
+        if (existingTab && attempt >= 1) break;
       }
       if (response?.ok && response.result) {
         if (noteId.startsWith('douyin:') && response.result.tracks?.length) {
@@ -263,7 +264,12 @@ async function performLinkStart(value) {
     const tabs = await chrome.tabs.query({ url: 'https://www.douyin.com/*', currentWindow: true });
     const matches = tabs.filter(tab => !tab.discarded && XhsSites.detectSite(tab.url)?.itemId === identity.itemId);
     const openTab = matches.find(tab => tab.active) || matches[0];
-    extracted = await extractFromTemporaryTab(pageUrl, identity.itemId, openTab);
+    try {
+      extracted = await extractFromTemporaryTab(pageUrl, identity.itemId, openTab);
+    } catch (error) {
+      if (!openTab || error.message !== 'DOUYIN_PAGE_RELOAD') throw error;
+      extracted = await extractFromTemporaryTab(pageUrl, identity.itemId);
+    }
   } else {
     extracted = await extractFromTemporaryTab(pageUrl, identity.itemId);
   }
@@ -288,6 +294,68 @@ function startFromLink(value) {
   return promise;
 }
 
+const JOB_PREFIX = 'trace-link-job:';
+const runningJobs = new Map();
+
+async function readJob(key) {
+  return (await chrome.storage.local.get(key))[key];
+}
+
+async function runJob(key) {
+  if (runningJobs.has(key)) return runningJobs.get(key);
+  const operation = (async () => {
+    const job = await readJob(key);
+    if (!job || job.status !== 'extracting') {
+      await chrome.alarms.clear(key);
+      return;
+    }
+    let outcome;
+    try {
+      const task = await startFromLink(job.url);
+      outcome = { noteId: task.noteId, status: 'tracked' };
+    } catch (error) {
+      outcome = { status: 'failed', error: String(error.message || error) };
+    }
+    await chrome.storage.local.set({ [key]: { ...job, ...outcome } });
+    await chrome.alarms.clear(key);
+  })().finally(() => runningJobs.delete(key));
+  runningJobs.set(key, operation);
+  return operation;
+}
+
+async function enqueueLink(value) {
+  const url = XhsSites.extractShareUrl(value);
+  if (!url) throw new Error('LINK_NOT_FOUND');
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
+  const key = JOB_PREFIX + Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,'0')).join('');
+  const prior = await readJob(key);
+  if (!prior || prior.status !== 'extracting') {
+    const label = String(value).replace(url, '').trim().slice(0, 60) || new URL(url).hostname;
+    await chrome.storage.local.set({ [key]: { url, label, status: 'extracting', createdAt: Date.now() } });
+  }
+  await chrome.alarms.create(key, { periodInMinutes: 1 });
+  runJob(key).catch(() => {}); // The persisted alarm retries interrupted work.
+  return { jobKey: key };
+}
+
+async function listPendingJobs(service) {
+  const all = await chrome.storage.local.get(null);
+  const records = Object.entries(all).filter(([key]) => key.startsWith(JOB_PREFIX))
+    .sort((a,b) => b[1].createdAt - a[1].createdAt);
+  const rows = [];
+  for (const [key, job] of records) {
+    const task = job.noteId && await service.get(job.noteId);
+    const status = task?.status || job.status;
+    if (status === 'completed' || status === 'tracked' || (status === 'failed' && rows.length >= 20)) {
+      // Keep recent handoff records long enough for the submitting popup to read them.
+      if (Date.now() - job.createdAt > 600000) await chrome.storage.local.remove(key);
+      continue;
+    }
+    rows.push({ label: task?.metadata?.title || job.label, status, error: task?.error || job.error });
+  }
+  return rows;
+}
+
 async function handleMessage(message, sender) {
   if (message.type === 'XHS_CONFIG_UPDATED') {
     servicePromise = null;
@@ -295,6 +363,7 @@ async function handleMessage(message, sender) {
   }
   if (message.type === 'XHS_START_FROM_URL') {
     await requireConfiguredApiKey();
+    if (message.persist) return enqueueLink(message.url);
     const task = await startFromLink(message.url);
     return { task: publicTask(task) };
   }
@@ -315,7 +384,13 @@ async function handleMessage(message, sender) {
   }
   const service = await getService();
   if (message.type === 'XHS_GET_STATS') {
-    return { stats: await service.getStats() };
+    return { stats: await service.getStats(), jobs: await listPendingJobs(service) };
+  }
+  if (message.type === 'TRACE_GET_JOB' && String(message.key).startsWith(JOB_PREFIX)) {
+    const job = await readJob(message.key);
+    if (!job) throw new Error('TASK_NOT_FOUND');
+    if (job.status === 'failed') throw new Error(job.error);
+    return { task: job.noteId ? publicTask(await service.get(job.noteId)) : null };
   }
   if (message.type === 'XHS_GET_RECENT') {
     return { recent: await service.getRecent() };
@@ -342,6 +417,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name.startsWith(JOB_PREFIX)) runJob(alarm.name).catch(() => {});
   if (alarm.name.startsWith('xhs-transcript-poll:')) {
     pollOnce(alarm.name.slice('xhs-transcript-poll:'.length));
   }
@@ -349,6 +425,13 @@ chrome.alarms.onAlarm.addListener(alarm => {
 
 async function restoreActiveTasks() {
   const service = await getService();
+  const stored = await chrome.storage.local.get(null);
+  for (const [key, job] of Object.entries(stored)) {
+    if (key.startsWith(JOB_PREFIX) && job?.status === 'extracting') {
+      await chrome.alarms.create(key, { periodInMinutes: 1 });
+      runJob(key).catch(() => {});
+    }
+  }
   const noteIds = await service.activeNoteIds();
   noteIds.forEach(noteId => chrome.alarms.create(alarmName(noteId), { delayInMinutes: 1, periodInMinutes: 1 }));
 }

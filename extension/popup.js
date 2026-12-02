@@ -290,6 +290,16 @@
   async function load() {
     const statsResponse = await chrome.runtime.sendMessage({ type: 'XHS_GET_STATS' });
     if (!statsResponse || !statsResponse.ok) throw new Error(statsResponse && statsResponse.error || 'STATS_UNAVAILABLE');
+    const pending = document.querySelector('#pending-jobs');
+    const jobs = statsResponse.jobs || [];
+    pending.hidden = !jobs.length;
+    pending.replaceChildren(...jobs.map(job => {
+      const row = document.createElement('p');
+      const stage = { extracting: '提取中', submitted: '等待识别', processing: '识别中',
+        submission_unknown: '提交待确认', failed: '提取失败' }[job.status] || job.status;
+      row.textContent = stage + ' · ' + job.label + (job.error ? ' — ' + describeLinkError(job.error) : '');
+      return row;
+    }));
     const stats = statsResponse.stats;
     const estimated = stats.durationSeconds * PRICE_PER_SECOND;
     setText(cost, `¥${estimated.toFixed(4)}`);
@@ -390,9 +400,19 @@
     setBusy(true, '解析链接…');
     setLinkNote('正在解析媒体地址…');
     try {
-      const response = await chrome.runtime.sendMessage({ type: 'XHS_START_FROM_URL', url: value });
+      const response = await chrome.runtime.sendMessage({ type: 'XHS_START_FROM_URL', url: value, persist: true });
       if (!response || !response.ok) throw new Error(response && response.error || 'LINK_START_FAILED');
-      const task = response.task;
+      let task = response.task;
+      if (response.jobKey) {
+        setLinkNote('任务已保存在后台，可以关闭窗口或切换标签页。');
+        await load().catch(() => {});
+        while (!task) {
+          await delay(1500);
+          const result = await chrome.runtime.sendMessage({ type: 'TRACE_GET_JOB', key: response.jobKey });
+          if (!result?.ok) throw new Error(result?.error || 'TASK_QUERY_FAILED');
+          task = result.task;
+        }
+      }
       if (!task || !task.noteId) throw new Error('TASK_NOT_CREATED');
       watchedTaskId = task.noteId;
       if (task.status === 'completed') {
@@ -449,6 +469,11 @@
     chrome.runtime.openOptionsPage();
   });
 
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && Object.keys(changes).some(k => k.startsWith('trace-link-job:') || k === 'xhsTranscriptTasksV1')) {
+      load().catch(() => {});
+    }
+  });
   restoreDraft().catch(() => {});
   load().catch(error => {
     setText(cost, '¥—');

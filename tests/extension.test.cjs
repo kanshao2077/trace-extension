@@ -436,3 +436,50 @@ test('短链先解析到详情页，临时后台标签只提取媒体并立即�
   assert.equal(extracted, result);
   assert.deepEqual(removed, [77]);
 });
+
+test('关闭弹层后提取记录仍可读取，Worker 重启后闹钟恢复提取', async () => {
+  const vm = require('node:vm');
+  const store = {}, alarms = new Set();
+  function worker(start) {
+    const listener = {addListener(){}};
+    const chrome = {
+      storage:{local:{
+        get:async k=>k===null ? structuredClone(store) : {[k]:structuredClone(store[k])},
+        set:async v=>Object.assign(store,structuredClone(v)),
+      }},
+      alarms:{onAlarm:listener,create:async k=>alarms.add(k),clear:async k=>alarms.delete(k)},
+      runtime:{onMessage:listener,onInstalled:listener,onStartup:listener},
+    };
+    const ctx=vm.createContext({chrome,crypto,URL,TextEncoder,importScripts(){},
+      XhsSites:{extractShareUrl:v=>v},start});
+    vm.runInContext(read('background.js'),ctx);
+    vm.runInContext('startFromLink = start',ctx);
+    return ctx;
+  }
+  const first=worker(()=>new Promise(()=>{}));
+  const {jobKey}=await vm.runInContext('enqueueLink',first)('https://v.douyin.com/example/');
+  assert.equal(store[jobKey].status,'extracting');
+  assert.ok(alarms.has(jobKey));
+  const second=worker(async()=>({noteId:'douyin:1234567890123'}));
+  await vm.runInContext('runJob',second)(jobKey);
+  assert.equal(store[jobKey].noteId,'douyin:1234567890123');
+  assert.equal(alarms.has(jobKey),false);
+});
+
+test('原标签页没有接收脚本时后台重新打开同一作品，保留原页',async()=>{
+  const vm=require('node:vm');
+  const url='https://www.douyin.com/video/7664088717505662271',id='douyin:7664088717505662271';
+  const removed=[];
+  const listener={addListener(){}};
+  const chrome={alarms:{onAlarm:listener},runtime:{onMessage:listener,onInstalled:listener,onStartup:listener},
+    tabs:{query:async()=>[{id:2,url,active:true}],get:async()=>({title:'作品'}),
+      create:async opts=>{assert.equal(opts.url,url);return {id:3};},
+      sendMessage:async tab=>{if(tab===2)throw Error('Receiving end does not exist');return {ok:true,result:{media:{sizeBytes:4096},metadata:{}}};},
+      remove:async tab=>removed.push(tab)}};
+  const ctx=vm.createContext({chrome,importScripts(){},setTimeout:f=>queueMicrotask(f),
+    XhsSites:{extractShareUrl:x=>x,detectSite:()=>({site:'douyin',itemId:id})}});
+  vm.runInContext(read('background.js'),ctx);
+  vm.runInContext("getService = async () => ({get:async()=>null,start:async()=>({status:'submission_unknown'})})",ctx);
+  await vm.runInContext('performLinkStart',ctx)(url);
+  assert.deepEqual(removed,[3]);
+});
