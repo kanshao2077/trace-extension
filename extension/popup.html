@@ -13,24 +13,20 @@
         <h1>言迹 <span>TRACE</span></h1>
         <p>Every word leaves a trace.</p>
       </div>
-      <details class="header-menu" id="header-menu">
-        <summary aria-label="更多">…</summary>
-        <div class="menu-panel">
-          <a class="menu-item" href="import.html" target="_blank">导入本地音视频</a>
-          <button id="settings" class="menu-item" type="button">设置</button>
-          <a class="menu-item" href="https://billing.console.aliyun.com/" target="_blank" rel="noreferrer">阿里云账单</a>
-        </div>
-      </details>
+      <button class="icon-button" id="settings" type="button" title="设置" aria-label="设置"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.7 3 .6-1h3.4l.6 2.2 1.8 1 2.2-.5 1.7 2.9-1.6 1.7v2.1l1.6 1.7-1.7 3-2.2-.6-1.8 1-.6 2.2h-3.4l-.6-2.2-1.8-1-2.2.6-1.7-3 1.6-1.7V9.3L4 7.6l1.7-2.9 2.2.5 1.8-1z" transform="translate(0 1.5)"/><circle cx="12" cy="12" r="3"/></svg></button>
     </header>
 
     <section class="link-section" aria-labelledby="link-label">
       <label class="visually-hidden" id="link-label" for="share-input">链接或分享文案</label>
       <form id="link-form">
         <div class="input-shell">
-          <textarea id="share-input" rows="2" placeholder="小红书、抖音、小宇宙链接或分享文案" autocomplete="off" spellcheck="false"></textarea>
+          <textarea id="share-input" rows="1" autocomplete="off" spellcheck="false"></textarea>
+          <div class="input-tools">
           <button id="paste-share" class="paste-button" type="button">粘贴</button>
+          <button class="icon-button" id="choose-file" type="button" aria-label="导入本地音视频" title="导入本地音视频"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></button>
+          <input id="local-file" type="file" accept=".mp3,.m4a,.mp4,.wav,.aac,.flac,.ogg" hidden></div>
         </div>
-        <button id="link-submit" class="submit-button" type="submit">提取口播</button>
+        <button id="link-submit" class="submit-button" type="submit">提取文稿</button>
       </form>
       <p class="link-note" id="link-note" role="status" hidden></p>
       <a id="audio-import" class="text-button recovery" href="import.html" target="_blank" hidden>选择本地音视频文件 ↗</a>
@@ -41,28 +37,19 @@
     </section>
 
     <div id="pending-jobs" class="task-note" aria-live="polite" hidden></div>
-    <details class="library">
-      <summary>记录与用量</summary>
-      <div class="library-body">
-        <div class="metrics" aria-label="本地识别统计">
-          <div class="metric"><span class="section-label">文稿</span><strong class="numbers" id="completed">—</strong></div>
-          <div class="metric"><span class="section-label">时长</span><strong class="numbers" id="duration">—</strong></div>
-          <div class="metric"><span class="section-label">估算</span><strong class="numbers" id="cost">¥—</strong></div>
-        </div>
-        <p class="cost-note">本地估算，以阿里云账单为准。</p>
-
-        <section class="recent-section" id="recent-section" aria-labelledby="recent-label" hidden>
-          <div class="recent-heading">
-            <p class="section-label" id="recent-label">最近文稿</p>
-            <span class="section-label numbers" id="recent-count"></span>
-          </div>
-          <ol class="recent-list" id="recent-list"></ol>
-        </section>
-        <p class="task-note" id="task-note" role="status" hidden></p>
-        <span id="retained" hidden>20</span>
-      </div>
-    </details>
+    <section class="recent-section" id="recent-section" aria-label="近期文稿" hidden>
+      <a class="recent-heading" href="archive.html" target="_blank" aria-label="打开完整文稿档案">ARCHIVE <span id="recent-count"></span></a>
+      <p id="archive-empty" class="task-note" hidden>还没有文稿</p>
+      <ol class="recent-list" id="recent-list"></ol>
+    </section>
+    <p class="task-note" id="task-note" role="status" hidden></p>
+    <footer class="totals">
+      <div class="metric"><span class="value" id="completed">—</span><span lang="en">Records</span></div>
+      <div class="metric"><span class="value" id="duration">—</span><span lang="en">Duration</span></div>
+      <a class="metric" href="options.html#data-title" target="_blank" title="查看费用与账单"><span class="value" id="cost">¥—</span><span lang="en">Est. Cost</span></a>
+    </footer>
   </main>
+  <script src="ui.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

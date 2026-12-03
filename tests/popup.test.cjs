@@ -57,7 +57,7 @@ async function createPopup({ handlers = {}, initialDraft = '', clipboardText = '
     createElement(tagName) { return new FakeElement(tagName, this); },
   };
   document.body = new FakeElement('body', document);
-  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'paste-share', 'link-submit', 'link-note', 'recover-task', 'configure-key', 'pending-jobs', 'open-video', 'audio-import']
+  ['cost', 'completed', 'duration', 'retained', 'task-note', 'action-note', 'recent-section', 'recent-list', 'recent-count', 'settings', 'link-form', 'share-input', 'paste-share', 'link-submit', 'link-note', 'recover-task', 'configure-key', 'pending-jobs', 'open-video', 'audio-import', 'all-records', 'archive-empty', 'local-file', 'choose-file']
     .forEach(id => document.elements.set(id, new FakeElement(id === 'recent-list' ? 'ol' : 'div', document)));
   document.elements.get('recent-section').hidden = true;
   document.elements.get('task-note').hidden = true;
@@ -78,9 +78,10 @@ async function createPopup({ handlers = {}, initialDraft = '', clipboardText = '
       async writeText(value) { clipboard = value; },
       async readText() { return clipboard; },
     } },
+    clearTimeout() {},
     setTimeout(callback) { callback(); return 1; },
     chrome: {
-      storage: { session: {
+      storage: { local: { async get() { return {}; } }, session: {
         async get(key) { return { [key]: sessionData[key] }; },
         async set(values) { Object.assign(sessionData, values); },
         async remove(key) { delete sessionData[key]; },
@@ -98,6 +99,7 @@ async function createPopup({ handlers = {}, initialDraft = '', clipboardText = '
     },
   });
   const source = readFileSync(path.join(__dirname, '../extension/popup.js'), 'utf8');
+  vm.runInContext(readFileSync(path.join(__dirname, "../extension/ui.js"), "utf8"), context);
   vm.runInContext(source, context, { filename: 'popup.js' });
   await flush();
   await flush();
@@ -111,7 +113,7 @@ async function createPopup({ handlers = {}, initialDraft = '', clipboardText = '
   };
 }
 
-test('最近逐字稿可展开、真实复制和导出，且不会发起识别', async () => {
+test('点击最近逐字稿直接复制全文，且不会发起识别', async () => {
   const markdown = '# 口播测试\n\n逐字稿';
   const popup = await createPopup({ handlers: {
     XHS_GET_STATS: () => ({ ok: true, stats: {
@@ -129,20 +131,10 @@ test('最近逐字稿可展开、真实复制和导出，且不会发起识别',
   assert.equal(list.children.length, 1);
   const row = list.children[0];
   const disclosure = row.children[0];
-  const detail = row.children[1];
-  assert.equal(detail.hidden, true);
+  assert.equal(disclosure.tagName, 'BUTTON');
   await disclosure.click();
-  assert.equal(detail.hidden, false);
-  assert.equal(disclosure.attributes['aria-expanded'], 'true');
-
-  const [copyButton, exportButton] = detail.children[1].children;
-  await copyButton.click();
   assert.equal(popup.clipboard(), markdown);
-  assert.match(document.elements.get('action-note').textContent, /已复制/);
-  await exportButton.click();
-  assert.equal(document.downloads.length, 1);
-  assert.equal(document.downloads[0].filename, '口播-测试.md');
-  assert.ok(document.downloads[0].href.startsWith('blob:'));
+  assert.equal(disclosure.children[1].textContent, '01:23');
   await document.elements.get('settings').click();
   assert.equal(popup.optionsOpened(), true);
   assert.deepEqual(popup.messages.map(message => message.type).sort(), ['XHS_GET_RECENT', 'XHS_GET_STATS']);
@@ -171,7 +163,7 @@ test('粘贴整段分享文案后交给后台，并自动复制返回的原文',
   assert.equal(input.value, '');
   assert.equal(popup.sessionData.xhsTranscriptShareDraftV1, undefined);
   assert.equal(document.elements.get('link-submit').disabled, false);
-  assert.match(document.elements.get('link-note').textContent, /已提取并自动复制原文/);
+  assert.match(document.elements.get('action-note').textContent, /Markdown 文稿已复制/);
   assert.ok(!popup.messages.some(message => message.type === 'XHS_START'));
 });
 
@@ -185,8 +177,8 @@ test('显式粘贴会读取完整文案并保留草稿，不会自动提交', as
   await document.elements.get('paste-share').click();
   assert.equal(input.value, shareText);
   assert.equal(popup.sessionData.xhsTranscriptShareDraftV1, shareText);
-  assert.match(document.elements.get('link-note').textContent, /已识别小红书链接/);
-  assert.match(document.elements.get('link-note').textContent, /点击“提取口播”开始/);
+  assert.equal(document.elements.get('paste-share').hidden, true);
+  assert.equal(document.elements.get('link-note').hidden, true);
   assert.ok(!popup.messages.some(message => message.type === 'XHS_START_FROM_URL'));
 });
 
@@ -213,7 +205,7 @@ test('最近记录读取失败不会拖垮统计、粘贴和输入区', async ()
   const { document } = popup;
 
   assert.equal(document.elements.get('cost').textContent, '¥0.0042');
-  assert.equal(document.elements.get('completed').textContent, '1 条');
+  assert.equal(document.elements.get('completed').textContent, '01');
   assert.equal(document.elements.get('recent-section').hidden, true);
   assert.match(document.elements.get('task-note').textContent, /UNKNOWN_MESSAGE/);
   assert.match(document.elements.get('task-note').textContent, /粘贴和提取仍可使用/);

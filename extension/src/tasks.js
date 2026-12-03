@@ -40,17 +40,17 @@
   }
 
   class TaskService {
-    constructor({ storage, client, now = () => Date.now() }) {
+    constructor({ storage, client, queue = { tail: Promise.resolve() }, now = () => Date.now() }) {
       if (!storage || !client) throw new Error('STORAGE_AND_CLIENT_REQUIRED');
       this.storage = storage;
       this.client = client;
       this.now = now;
-      this.queue = Promise.resolve();
+      this.queue = queue;
     }
 
     _exclusive(operation) {
-      const result = this.queue.then(operation, operation);
-      this.queue = result.catch(() => {});
+      const result = this.queue.tail.then(operation, operation);
+      this.queue.tail = result.catch(() => {});
       return result;
     }
 

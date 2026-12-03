@@ -526,3 +526,28 @@ test('本地录音上传后使用同一任务恢复文稿，重复点击只提�
   assert.match(result.result.markdown,/离线样本/);
   assert.equal(submissions,1);
 });
+
+test('配置刷新创建新服务时，进行中的上传与收费提交仍然只执行一次', async () => {
+  let beginUpload;
+  const uploading = new Promise(resolve => { beginUpload = resolve; });
+  let finishUpload;
+  const gate = new Promise(resolve => { finishUpload = resolve; });
+  let uploads = 0;
+  let submissions = 0;
+  const dependencies = {
+    queue: { tail: Promise.resolve() },
+    storage: new MemoryStorage(),
+    client: {
+      async uploadFile() { uploads++; beginUpload(); await gate; return 'oss://fixture'; },
+      async submit() { submissions++; return 'task-1'; },
+      async fetchTask() { return { output: { task_status: 'PENDING' } }; },
+    },
+  };
+  const request = { noteId: NOTE_A, file: new Blob(['audio']), media: media(), metadata: metadata() };
+  const first = new TaskService(dependencies).start(request);
+  await uploading;
+  const second = new TaskService(dependencies).start(request);
+  finishUpload();
+  await Promise.all([first, second]);
+  assert.deepEqual([uploads, submissions], [1, 1]);
+});

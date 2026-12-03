@@ -1,54 +1,40 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>言迹 TRACE · 设置</title>
-  <link rel="stylesheet" href="options.css">
-</head>
-<body>
-  <main class="settings-shell">
-    <header class="settings-header">
-      <p class="eyebrow">TRACE</p>
-      <h1>言迹</h1>
-      <p>粘贴小红书、抖音、小宇宙的链接，提取原始口播文稿。</p>
-    </header>
-
-    <section class="settings-section" aria-labelledby="connection-title">
-      <h2 id="connection-title">识别服务</h2>
-      <p class="section-intro">使用你自己的阿里云账户把语音转成文字。</p>
-      <label for="api-key">API Key</label>
-      <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
-      <p class="hint">只保存在当前浏览器。保存不扣费，提取时才按实际用量计费。</p>
-
-      <details class="advanced">
-        <summary>高级设置（一般不用改）</summary>
-        <label for="base-url">服务地址</label>
-        <input id="base-url" type="url" spellcheck="false">
-      </details>
-
-      <div class="action-row">
-        <button id="save" class="primary-button" type="button">保存</button>
-        <span id="status" class="status" role="status" aria-live="polite"></span>
-      </div>
-    </section>
-
-    <section class="settings-section" aria-labelledby="data-title">
-      <div class="section-heading">
-        <div>
-          <h2 id="data-title">我的文稿</h2>
-          <p id="data-summary" class="section-intro">正在读取…</p>
-        </div>
-        <button id="clear" class="text-button" type="button">清空</button>
-      </div>
-      <p class="hint">只保存在当前浏览器。换浏览器或清理扩展数据前，请先导出。</p>
-      <p id="data-status" class="status data-status" role="status" hidden></p>
-      <div id="transcript-list" class="transcript-list"></div>
-    </section>
-
-    <footer class="settings-footer">原文提取，不做总结或改写。</footer>
-  </main>
-  <script src="src/dashscope.js"></script>
-  <script src="options.js"></script>
-</body>
-</html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置 · 言迹 TRACE</title><link rel="stylesheet" href="options.css">
+</head><body>
+<main class="folio settings-page">
+  <header class="masthead"><span>言迹 <small>TRACE</small></span></header>
+  <p class="brand-intro">言迹是一款关于声音与文字的极简浏览器插件，支持小红书、抖音、小宇宙及本地音视频的原文提取与文稿归档。我们不试图赋予表达新的意义，只是将语言从媒介中剥离，让声音成为可以被重新阅读的思想。</p>
+  <section aria-labelledby="settings-title">
+    <h1 id="settings-title">Settings</h1>
+    <p class="service-name">DashScope · Paraformer v2</p>
+    <div class="pair"><span>API Key</span><div><span id="mask"></span> <button id="edit" disabled>更改</button></div></div>
+    <form id="key-form" hidden>
+      <input id="api-key" type="password" aria-label="新的 API Key" autocomplete="off" spellcheck="false">
+      <p class="hint">密钥仅保存在当前浏览器。</p>
+      <button type="submit">保存</button><button id="cancel" type="button">取消</button>
+    </form>
+    <label class="pair" for="auto-copy">自动复制<input id="auto-copy" type="checkbox" role="switch" disabled></label>
+    <details><summary class="pair">高级配置</summary>
+      <form id="url-form"><label for="base-url">服务地址</label>
+        <input id="base-url" type="url" required><button type="submit">保存地址</button>
+      </form>
+    </details>
+    <p id="status" role="status"></p>
+  </section>
+  <section aria-labelledby="data-title"><h2 id="data-title">Data</h2>
+    <a class="pair" href="archive.html">文稿<span id="count">—</span></a>
+    <div class="pair">累计时长<span id="duration">—</span></div>
+    <div class="pair">预估费用<span id="cost">—</span></div>
+    <a class="pair" href="https://billing.console.aliyun.com/" target="_blank" rel="noreferrer">阿里云账单<span aria-hidden="true">↗</span></a>
+    <button class="pair" id="export">导出记录</button>
+    <button class="pair" id="clear">清空记录</button>
+    <p id="data-status" role="status"></p>
+  </section>
+  <footer class="author-credit"><a href="https://tempocine.work/" target="_blank" rel="noopener noreferrer">Crafted by 马路 Milo</a></footer>
+</main>
+<script src="ui.js"></script>
+<script src="src/dashscope.js"></script>
+<script src="options.js"></script>
+</body></html>

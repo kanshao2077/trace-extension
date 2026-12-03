@@ -71,12 +71,30 @@ el('submit').onclick = async () => {
         metadata: { title: file.name, source: '本地音视频', durationSeconds: duration } } });
     }
     while (['submitted','processing'].includes(task?.status) && version === generation) {
-      say('已提交，后台正在转写。可以关闭此页，完成后到“我的文稿”查看。');
+      say('已提交，后台正在转写。可以关闭此页，完成后到“文稿档案”查看。');
       await new Promise(resolve => setTimeout(resolve, 4000));
       task = await message('XHS_GET_TASK', { noteId });
     }
-    if (task?.status === 'completed') say('转写完成。打开“设置与我的文稿”即可查看、复制或导出。');
+    if (task?.status === 'completed') say('转写完成。打开“文稿档案”即可查看、复制或导出。');
     else say(task?.error || '提交结果待确认，请先核对账单。');
   } catch (e) { say('转写未完成：' + e.message); }
   finally { el('file').disabled = false; el('submit').disabled = !selection; }
 };
+
+const transferId = location.hash.slice(1);
+if (/^[a-f0-9-]{36}$/i.test(transferId)) {
+  const channel = new BroadcastChannel('trace-import-' + transferId);
+  const timer = setTimeout(() => {
+    channel.close();
+    say('文件尚未传入，请在此页选择文件。');
+  }, 15000);
+  channel.onmessage = event => {
+    if (!(event.data instanceof File)) return;
+    clearTimeout(timer);
+    selectFile(event.data);
+    channel.postMessage('received');
+    channel.close();
+    history.replaceState(null, '', location.pathname);
+  };
+  channel.postMessage('ready');
+}

@@ -33,7 +33,7 @@ body {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  padding: 56px 32px 48px;
+  padding: 36px 24px;
 }
 
 .settings-header {
@@ -64,7 +64,7 @@ h1 {
 }
 
 .settings-section {
-  padding: 28px 0;
+  padding: 20px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -217,3 +217,59 @@ summary {
   .transcript-disclosure { grid-template-columns: minmax(0, 1fr) 18px; }
   .transcript-meta { display: none; }
 }
+
+.preferences { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin: 12px 0 0; font-size: 13px; }
+.preferences dt { color: var(--muted); }
+.preferences dd { margin: 0; text-align: right; }
+#auto-copy { width: 16px; height: 16px; margin: 0; accent-color: var(--foreground); }
+#pref-status:empty { display: none; }
+
+/* Settings and archive share a reading column; the import flow keeps its own layout. */
+.folio { max-width: 696px; margin: 0 auto; padding: 40px clamp(20px,5vw,44px); font-size: 14px; }
+.masthead { display: flex; justify-content: space-between; align-items: center; font-weight: 500; font-size: 24px; }
+.masthead small { font-size: 10px; letter-spacing: .2em; color: var(--muted); }
+.folio section { margin-top: 32px; }
+.folio h1, .folio h2 { font-size: 22px; line-height: 1.3; font-weight: 500; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.folio a { text-decoration: none; color: inherit; }
+.folio button { font: inherit; color: inherit; border: 0; background: transparent; cursor: pointer; }
+.folio .pair { box-sizing: border-box; width: 100%; min-height: 38px; display: flex; justify-content: space-between; align-items: center; padding: 4px 0; margin: 0; font: inherit; }
+.pair span, #mask, .service-name { font-variant-numeric: tabular-nums; color: var(--muted); }
+.service-name { margin: 16px 0 10px; font-size: 13px; }
+.folio form { padding: 8px 0 14px; }
+.folio form button, #edit { padding: 6px 8px; }
+.folio input:not([type=checkbox]) { display:block; font:inherit; }
+.folio #auto-copy { appearance:none; width:32px; height:19px; border:1px solid var(--muted); border-radius:16px; cursor:pointer; }
+#auto-copy::before { content:""; display:block; width:11px; height:11px; margin:3px; border-radius:50%; background:var(--muted); transition:transform 160ms; }
+#auto-copy:checked { background:var(--foreground); border-color:var(--foreground); }
+#auto-copy:checked::before { background:var(--background); transform:translateX(13px); }
+.folio summary::-webkit-details-marker { display:none; }
+.folio summary::after { content:"+"; color:var(--muted); }
+.folio details[open] summary::after { content:"−"; }
+.folio [role=status] { font-size:12px; color:var(--muted); }
+.folio [role=status]:empty { display:none; }
+.folio :is(a,button,summary):hover { color:var(--muted); }
+.folio :focus-visible { outline:1px solid var(--muted); outline-offset:2px; }
+.folio h1.archive-heading { display:flex; justify-content:space-between; align-items:center; font-size:14px; letter-spacing:.1em; border:0; }
+.archive-heading span { font:12px/1 sans-serif; font-variant-numeric:tabular-nums; color:var(--muted); }
+.folio .transcript-item { border:0; }
+.folio .transcript-disclosure { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:12px 0; }
+.folio .transcript-title { white-space:normal; overflow-wrap:anywhere; font-size:15px; }
+.folio .transcript-meta { display:block; font-size:12px; font-variant-numeric:tabular-nums; }
+.folio .transcript-full-text { max-height:none; overflow:visible; border:0; padding:4px 0; font-size:14px; }
+.folio .transcript-actions { align-items:center; flex-wrap:wrap; }
+.folio [hidden] { display:none; }
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--muted) 34%,transparent); border-radius:4px; }
+@media (prefers-reduced-motion:reduce) { #auto-copy::before { transition:none; } }
+
+.settings-page { max-width: 760px; font-size: 16px; }
+.settings-page .masthead { font-size: 28px; }
+.settings-page h1, .settings-page h2 { font-size: 25px; }
+.settings-page section { margin-top: clamp(28px, 4.5vh, 44px); }
+.settings-page .pair { min-height: clamp(42px, 5.8vh, 56px); }
+.settings-page .service-name { font-size: 15px; }
+.settings-page .brand-intro { margin: 12px 0 0; color: var(--muted); font-size: 14px; line-height: 1.75; }
+.author-credit { margin-top: 24px; text-align: right; font-size: 12px; color: var(--muted); }
+.author-credit a { display: inline-block; padding: 6px 0; }
+.author-credit a:is(:hover, :focus-visible) { color: var(--foreground); }

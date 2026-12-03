@@ -6,6 +6,7 @@ const pollTimers = new Map();
 const pollCounts = new Map();
 const taskTabs = new Map();
 const linkStarts = new Map();
+const taskQueue = { tail: Promise.resolve() };
 let servicePromise = null;
 
 function alarmName(noteId) {
@@ -32,6 +33,7 @@ async function createService() {
       async fetchTask() { throw new Error('API_KEY_NOT_CONFIGURED'); },
     };
   return new XhsTasks.TaskService({
+    queue: taskQueue,
     storage: new XhsTasks.ChromeStorage(chrome.storage.local),
     client,
   });

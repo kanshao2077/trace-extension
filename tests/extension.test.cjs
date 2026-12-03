@@ -62,7 +62,7 @@ test('设置页免费检查没有 fetch、提交转写或示例音频', () => {
   const source = read('options.js');
   assert.ok(!source.includes('fetch('));
   assert.ok(!source.includes('.submit('));
-  assert.ok(source.includes('首次提取时会自动检查是否可用'));
+  assert.ok(source.includes('XHS_CONFIG_UPDATED'));
   assert.ok(!source.includes('未进行联网验证'));
 });
 
@@ -73,7 +73,7 @@ test('弹层粘贴链接交给后台，保留本地记录、设置与账单入�
   assert.ok(source.includes("type: 'XHS_GET_STATS'"));
   assert.ok(source.includes("type: 'XHS_GET_RECENT'"));
   assert.ok(source.includes('chrome.runtime.openOptionsPage()'));
-  assert.ok(source.includes('new Blob([task.markdown]'));
+  assert.ok(read('ui.js').includes('new Blob([task.markdown]'));
   assert.ok(!source.includes('innerHTML'));
   assert.ok(!source.includes('fetch('));
   assert.ok(!source.includes("type: 'XHS_START'"));
@@ -84,10 +84,10 @@ test('弹层粘贴链接交给后台，保留本地记录、设置与账单入�
   assert.ok(html.includes('id="paste-share"'));
   assert.ok(html.includes('id="link-form"'));
   assert.ok(html.includes('id="recent-list"'));
-  assert.ok(html.includes('记录与用量'));
-  assert.ok(html.includes('aria-label="更多"'));
-  assert.ok(html.includes('https://billing.console.aliyun.com/'));
-  assert.ok(html.includes('以阿里云账单为准'));
+  assert.ok(html.includes('archive.html'));
+  assert.ok(html.includes('aria-label="设置"'));
+  assert.ok(read('options.html').includes('https://billing.console.aliyun.com/'));
+  assert.ok(!html.includes('以阿里云账单为准'));
 });
 
 test('内容脚本只提供后台媒体解析，不向页面注入按钮', () => {

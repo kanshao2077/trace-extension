@@ -6,7 +6,6 @@
   const cost = document.querySelector('#cost');
   const completed = document.querySelector('#completed');
   const duration = document.querySelector('#duration');
-  const retained = document.querySelector('#retained');
   const taskNote = document.querySelector('#task-note');
   const actionNote = document.querySelector('#action-note');
   const recentSection = document.querySelector('#recent-section');
@@ -24,22 +23,6 @@
   let watchedTaskId = '';
   let submittedValue = '';
 
-  function formatDuration(seconds) {
-    const rounded = Math.round(Number(seconds) || 0);
-    if (rounded < 60) return `${rounded} 秒`;
-    const minutes = Math.floor(rounded / 60);
-    const remainder = rounded % 60;
-    if (minutes < 60) return `${minutes} 分 ${remainder} 秒`;
-    return `${Math.floor(minutes / 60)} 时 ${minutes % 60} 分`;
-  }
-
-  function formatSavedAt(timestamp) {
-    const date = new Date(timestamp);
-    if (!Number.isFinite(date.getTime())) return '';
-    const pad = value => String(value).padStart(2, '0');
-    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
-
   function setText(element, value) {
     if (element.textContent === value) return;
     element.textContent = value;
@@ -49,7 +32,10 @@
     ], { duration: 180, easing: 'ease-out' });
   }
 
-  function showAction(message) {
+  let actionTimer;
+  function showAction(message, transient = true) {
+    clearTimeout(actionTimer);
+    if (transient) actionTimer = setTimeout(() => { actionNote.hidden = true; }, 2600);
     actionNote.textContent = message;
     actionNote.hidden = false;
   }
@@ -67,12 +53,18 @@
   function setBusy(busy, label) {
     linkSubmit.disabled = busy;
     pasteButton.disabled = busy;
-    setText(linkSubmit, label || (busy ? '正在提取…' : '提取口播'));
+    setText(linkSubmit, label || (busy ? '正在提取…' : '提取文稿'));
   }
 
   function resizeShareInput() {
+    const hasContent = Boolean(shareInput.value);
+    pasteButton.hidden = hasContent;
+    if (!hasContent) {
+      shareInput.style.height = '';
+      return;
+    }
     shareInput.style.height = 'auto';
-    shareInput.style.height = `${Math.min(shareInput.scrollHeight || 54, 152)}px`;
+    shareInput.style.height = `${Math.min(shareInput.scrollHeight || 24, 124)}px`;
   }
 
   function recognizeShareLink(value) {
@@ -101,7 +93,7 @@
       setLinkNote('已找到链接，但暂不支持这个平台。');
       return;
     }
-    setLinkNote(`已识别${recognized.label}链接，点击“提取口播”开始。`);
+    setLinkNote('');
   }
 
   function sessionStorage() {
@@ -125,7 +117,7 @@
 
   function describeLinkError(error) {
     const message = String(error && error.message || error || '');
-    if (/API_KEY_NOT_CONFIGURED/.test(message)) return '还没有配置 API Key，请点右上角“…”打开设置保存。';
+    if (/API_KEY_NOT_CONFIGURED/.test(message)) return '还没有配置 API Key，请点右上角齿轮打开设置并保存。';
     if (/DASHSCOPE_SUBMIT_HTTP_401/.test(message)) return 'API Key 未通过验证。请在设置中更新，再用此链接重试。';
     if (/DASHSCOPE_SUBMIT_HTTP_403/.test(message)) return '服务拒绝了本次请求。请检查 API Key 的权限、地域和服务地址。';
     if (/LINK_RESOLVE_NETWORK/.test(message)) return '分享短链未能跳转。请在浏览器打开短链，复制跳转后的视频或单集详情页地址再试。';
@@ -162,7 +154,7 @@
   }
 
   function showUnconfirmed(task) {
-    setLinkNote('未收到提交确认，服务可能已计费。请在右上角菜单核对阿里云账单。');
+    setLinkNote('未收到提交确认，服务可能已计费。请在设置的「Data」中核对阿里云账单。');
     if (shareInput.value.trim() !== submittedValue) return;
     pendingRecovery = task;
     recoverButton.hidden = false;
@@ -178,9 +170,9 @@
         type: 'XHS_RESET_TASK', noteId: task.noteId, createdAt: task.createdAt,
       });
       if (!result || !result.ok) throw new Error('TASK_CHANGED');
-      setLinkNote('已解除保护。再次点击“提取口播”将发起新的收费请求。');
+      setLinkNote('已解除保护。再次点击“提取文稿”将发起新的收费请求。');
     } catch (error) {
-      setLinkNote('恢复状态未确认。请再次点击“提取口播”查看当前任务。');
+      setLinkNote('恢复状态未确认。请再次点击“提取文稿”查看当前任务。');
     } finally {
       setBusy(false);
     }
@@ -188,103 +180,32 @@
 
   configureButton.addEventListener('click', () => chrome.runtime.openOptionsPage());
 
-  async function copyText(markdown) {
-    try {
-      await navigator.clipboard.writeText(markdown);
-      return true;
-    } catch (error) {
-      const textarea = document.createElement('textarea');
-      textarea.value = markdown;
-      textarea.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
-      document.body.appendChild(textarea);
-      textarea.select();
-      let copied = false;
-      try { copied = document.execCommand('copy') === true; } catch (fallbackError) {}
-      textarea.remove();
-      return copied;
-    }
-  }
-
-  function downloadMarkdown(task) {
-    const blob = new Blob([task.markdown], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeTitle = String(task.title || '口播逐字稿').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
-    link.href = url;
-    link.download = `${safeTitle}.md`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showAction(`已导出《${task.title}》`);
-  }
-
   function renderRecent(tasks) {
+    recentSection.hidden = false;
     recentList.replaceChildren();
-    recentSection.hidden = tasks.length === 0;
-    recentCount.textContent = `${tasks.length} 条`;
-    tasks.forEach(task => {
+    document.querySelector('#archive-empty').hidden = tasks.length !== 0;
+    recentCount.textContent = String(tasks.length).padStart(2, '0');
+    for (const task of tasks.slice(0, 3)) {
       const row = document.createElement('li');
-      row.className = 'recent-row';
-      const disclosure = document.createElement('button');
-      disclosure.type = 'button';
-      disclosure.className = 'recent-disclosure';
-      disclosure.setAttribute('aria-expanded', 'false');
-      disclosure.title = task.title;
-
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'recent-disclosure';
+      button.title = '复制《' + task.title + '》';
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('click', async () => {
+        const copied = await TraceUI.copyText(task.markdown);
+        showAction(copied ? 'Markdown 文稿已复制' : '复制失败，可从 ARCHIVE 打开文稿并导出。', copied);
+      });
       const title = document.createElement('span');
       title.className = 'recent-title';
       title.textContent = task.title;
       const length = document.createElement('span');
-      length.className = 'recent-duration numbers';
-      length.textContent = formatDuration(task.durationSeconds);
-      const marker = document.createElement('span');
-      marker.className = 'recent-marker';
-      marker.setAttribute('aria-hidden', 'true');
-      marker.textContent = '→';
-      disclosure.append(title, length, marker);
-
-      const detail = document.createElement('div');
-      detail.className = 'recent-detail';
-      detail.hidden = true;
-      const byline = document.createElement('p');
-      byline.className = 'recent-byline';
-      byline.textContent = [task.source, task.author, formatSavedAt(task.savedAt)].filter(Boolean).join(' · ');
-      const actions = document.createElement('div');
-      actions.className = 'recent-actions';
-      const copyButton = document.createElement('button');
-      copyButton.type = 'button';
-      copyButton.className = 'text-button';
-      copyButton.textContent = '复制';
-      copyButton.addEventListener('click', async () => {
-        copyButton.disabled = true;
-        const copied = await copyText(task.markdown);
-        copyButton.disabled = false;
-        showAction(copied ? `已复制《${task.title}》` : '复制失败，请改用导出。');
-      });
-      const exportButton = document.createElement('button');
-      exportButton.type = 'button';
-      exportButton.className = 'text-button';
-      exportButton.textContent = '导出 Markdown';
-      exportButton.addEventListener('click', () => downloadMarkdown(task));
-      actions.append(copyButton, exportButton);
-      const preview = document.createElement('p');
-      preview.className = 'transcript-preview';
-      const body = task.markdown.split('\n## 口播逐字稿\n').pop();
-      const lines = body.split(/\r?\n/).filter(line => line.trim());
-      preview.textContent = lines.slice(0, 3).join('\n');
-      preview.hidden = !preview.textContent;
-      detail.append(byline, actions, preview);
-
-      disclosure.addEventListener('click', () => {
-        const open = detail.hidden;
-        detail.hidden = !open;
-        row.classList.toggle('open', open);
-        disclosure.setAttribute('aria-expanded', String(open));
-      });
-      row.append(disclosure, detail);
+      length.className = 'recent-duration';
+      length.textContent = TraceUI.formatDuration(task.durationSeconds);
+      button.append(title, length);
+      row.appendChild(button);
       recentList.appendChild(row);
-    });
+    }
   }
 
   async function load() {
@@ -303,9 +224,9 @@
     const stats = statsResponse.stats;
     const estimated = stats.durationSeconds * PRICE_PER_SECOND;
     setText(cost, `¥${estimated.toFixed(4)}`);
-    setText(completed, `${stats.completedCount} 条`);
-    setText(duration, formatDuration(stats.durationSeconds));
-    retained.textContent = String(stats.retainedLimit);
+    setText(completed, String(stats.completedCount).padStart(2, '0'));
+    setText(duration, TraceUI.formatDuration(stats.durationSeconds));
+
 
     const recentResponse = await chrome.runtime.sendMessage({ type: 'XHS_GET_RECENT' });
     if (!recentResponse || !recentResponse.ok) {
@@ -333,9 +254,10 @@
   async function completeTask(task) {
     const markdown = task.result && task.result.markdown;
     if (!markdown) throw new Error('NO_SPEECH_TRANSCRIPT');
-    const copied = await copyText(markdown);
-    setLinkNote(copied ? '已提取并自动复制原文。' : '已提取完成，可在“记录与用量”中复制。');
-    if (copied) showAction('已复制完整 Markdown 文稿');
+    const autoCopy = (await chrome.storage.local.get('traceAutoCopy')).traceAutoCopy !== false;
+    const copied = autoCopy && await TraceUI.copyText(markdown);
+    setLinkNote(copied || !autoCopy ? '' : '文稿已保存，自动复制失败。可在文稿档案中复制。');
+    if (copied || !autoCopy) showAction(copied ? 'Markdown 文稿已复制' : '文稿已保存');
     if (shareInput.value.trim() === submittedValue) {
       shareInput.value = '';
       resizeShareInput();
@@ -371,7 +293,7 @@
           return;
         }
       }
-      setLinkNote('仍在识别。完成后可在“记录与用量”中查看。');
+      setLinkNote('仍在识别。完成后可在“文稿档案”中查看。');
       setBusy(false);
     } catch (error) {
       showError(error);
@@ -462,6 +384,45 @@
     } catch (error) {
       setLinkNote('浏览器未允许读取剪贴板，请点击输入框后按 Command+V（Windows 为 Ctrl+V）。');
       if (typeof shareInput.focus === 'function') shareInput.focus();
+    }
+  });
+
+  const fileInput = document.querySelector('#local-file');
+  const chooser = document.querySelector('#choose-file');
+  chooser.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    if (!file.size || file.size > 100 * 1024 * 1024 || !/\.(mp3|m4a|mp4|wav|aac|flac|ogg)$/i.test(file.name)) {
+      setLinkNote('请选择 100 MB 以内的受支持音视频文件。');
+      return;
+    }
+    // Keep the popup focused until the confirmation tab owns the selected File.
+    const token = crypto.randomUUID();
+    const channel = new BroadcastChannel('trace-import-' + token);
+    chooser.disabled = true;
+    let timer;
+    try {
+      const received = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('IMPORT_TIMEOUT')), 15000);
+        channel.onmessage = event => {
+          if (event.data === 'ready') channel.postMessage(file);
+          if (event.data === 'received') resolve();
+        };
+      });
+      const [tab] = await Promise.all([
+        chrome.tabs.create({ url: chrome.runtime.getURL('import.html#' + token), active: false }),
+        received,
+      ]);
+      await chrome.tabs.update(tab.id, { active: true });
+    } catch {
+      setLinkNote('文件导入未完成。可在导入页重新选择文件。');
+      document.querySelector('#audio-import').hidden = false;
+    } finally {
+      clearTimeout(timer);
+      channel.close();
+      chooser.disabled = false;
     }
   });
 
